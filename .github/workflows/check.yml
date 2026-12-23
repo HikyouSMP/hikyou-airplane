@@ -90,6 +90,6 @@ jobs:
           HIKYOU_JAVA_17: ${{ steps.java17.outputs.path }}
           HIKYOU_JAVA_21: ${{ steps.java21.outputs.path }}
           HIKYOU_JAVA_25: ${{ steps.java25.outputs.path }}
-        run: node scripts/check-jvm-contract.mjs
+        run: bun scripts/check-jvm-contract.mjs
       - name: Verify application packaging without publishing
         run: bun tauri build ${{ matrix.target && format('--target {0}', matrix.target) || '' }}

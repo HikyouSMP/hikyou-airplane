@@ -1,4 +1,4 @@
-// Run with: node --conditions=browser --test src/hooks/controllers.test.mjs
+// Run with: bun test --conditions=browser ./src/hooks/controllers.test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';

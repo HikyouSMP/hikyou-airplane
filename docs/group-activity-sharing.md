@@ -8,7 +8,7 @@ is enabled by this proposal.
 Only the local owner reads hosted activity. Dynmap's standalone overworld
 feed takes precedence if configured, including its visibility policy.
 Otherwise managed Paper loads HikyouPresence (source: src-tauri/presence;
-rebuild with JDK 21 via `node src-tauri/presence/build.mjs`). The plugin
+rebuild with JDK 21 via `bun src-tauri/presence/build.mjs`). The plugin
 samples up to 32 overworld players every ten ticks on the server thread.
 Version 1.2 sends online names, primary/overworld positions and whitelist
 status in one frame. Markers must belong to that frame's roster, not to a
@@ -17,7 +17,7 @@ labelled saved setting from a unique canonical white-list property. If
 both are unknown, the switch is unavailable. A command does not optimistically
 change either reading. Creating a link does not change server admission. Only known SHA-256 hashes of bundled v1.0 and v1.1
 are eligible for automatic replacement.
-Run `node src-tauri/presence/build.mjs --test` with JDK 21 to test the
+Run `bun src-tauri/presence/build.mjs --test` with JDK 21 to test the
 packaged adapter against a nameless simulated world and dimension changes.
 It writes one frame to the child process pipe, not a network listener or
 chat. The host retains only the latest frame for up to three seconds of

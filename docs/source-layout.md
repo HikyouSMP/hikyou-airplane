@@ -72,7 +72,7 @@ build, controller tests and tests for the affected Rust modules.
 
 ## Reachability and lifetime
 
-- Run `node --test tests/frontend/sourceGraph.test.mjs` to trace relative
+- Run `bun test ./tests/frontend/sourceGraph.test.mjs` to trace relative
   static and literal dynamic imports from the shipping windows. This is a
   file-level check, not proof that every export or interaction is in use.
 - Use `lib/eventScope` for async Tauri subscriptions. The scope disposes

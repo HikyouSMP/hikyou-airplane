@@ -57,5 +57,5 @@ try {
   for (const result of summary.tests) console.log(`  ${result.status}: ${result.id}${result.error ? `\n    ${result.error.split("\n")[0]}` : ""}`);
   if (summary.reason ?? summary.error) console.log(summary.reason ?? summary.error);
   console.log(`Artifacts: ${outputDir}`);
-  if (summary.status === "skipped") console.log("After starting the Vite dev server, run: node scripts/frontend-smoke.mjs");
+  if (summary.status === "skipped") console.log("After starting the Vite dev server, run: bun scripts/frontend-smoke.mjs");
 }
