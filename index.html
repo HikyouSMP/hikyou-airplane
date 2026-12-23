@@ -4,10 +4,27 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="/src-tauri/icons/32x32.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Hikyou Launcher</title>
+    <title>Hikyou Airplane</title>
+    <style>
+      html:has(#boot) { background: #0f1211; color: #e6ebe8; }
+      #boot { position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:32px; font: 16px system-ui; }
+      #boot-status {padding-bottom:48px}
+      #boot .boot-recovery {position:absolute;inset:auto 24px 24px}
+      #boot a { color: inherit; }
+      #boot .boot-recovery { visibility: hidden; animation: boot-recovery 0s 15s forwards; }
+      #boot[data-failed] .boot-recovery { visibility: visible; animation: none; }
+      @keyframes boot-recovery { to { visibility: visible; } }
+    </style>
   </head>
 
   <body>
+    <div id="boot">
+      <div id="boot-status" role="status"><img width="64" height="64" src="/src-tauri/icons/128x128.png" alt="Hikyou Airplane"></div>
+      <p class="boot-recovery">
+        <span id="boot-detail">The launcher interface has not loaded. (startup.interface)</span>
+        <a id="boot-retry" href="">Reload</a>
+      </p>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

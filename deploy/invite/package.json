@@ -1,0 +1,13 @@
+{
+  "name": "hikyou-invite",
+  "private": true,
+  "scripts": { "check": "tsc -p tsconfig.json && bun test" },
+  "type": "module",
+  "dependencies": {
+    "@resvg/resvg-wasm": "2.6.2"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261217.1",
+    "typescript": "7.1.2"
+  }
+}

@@ -51,6 +51,7 @@ impl SecureStorage for DpapiStorage {
 
     fn diagnostics(&self) -> SecureStorageDiagnostics {
         SecureStorageDiagnostics {
+            session_only: true,
             backend: self.backend_name(),
             measured_at_unix_ms: now_unix_ms(),
             provider: Some("Windows Data Protection API".to_string()),

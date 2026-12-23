@@ -12,7 +12,7 @@ export default defineConfig(async () => ({
   plugins: [svelte(), tailwindcss(), {
     name: "bundled-font-licenses",
     generateBundle() {
-      for (const font of ["inter", "jetbrains-mono", "noto-sans-jp"]) {
+      for (const font of ["google-sans-flex", "google-sans-code", "noto-sans-jp"]) {
         this.emitFile({
           type: "asset",
           fileName: `licenses/${font}.txt`,
@@ -26,7 +26,21 @@ export default defineConfig(async () => ({
   //
   // 1. prevent Vite from obscuring rust errors
   clearScreen: false,
-  optimizeDeps: { entries: ["index.html"] },
+  // Keep cold startup independent of crawling the lazy Svelte window graph.
+  // Other dependencies shipped as ESM can be served directly.
+  optimizeDeps: {
+    noDiscovery: true,
+    include: [
+      "svelte",
+      "svelte/internal/client",
+      "svelte/internal/disclose-version",
+      "@tauri-apps/api/core",
+      "@tauri-apps/api/app",
+      "@tauri-apps/api/window",
+      "@tauri-apps/api/event",
+      "i18next",
+    ],
+  },
   // 2. tauri expects a fixed port, fail if that port is not available
   server: {
     port: 1420,
@@ -45,9 +59,6 @@ export default defineConfig(async () => ({
   },
   build: {
     rolldownOptions: {
-      checks: {
-        pluginTimings: false,
-      },
       output: {
         codeSplitting: true,
         manualChunks(id: string) {

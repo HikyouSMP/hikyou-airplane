@@ -152,7 +152,7 @@ async fn acquire(
         let account = pending.wait(cancel, Duration::from_secs(20)).await?;
         let id = on_ui(app, cancel, {
             let account = account.clone();
-            move || Ok(Zeroizing::new(win("account_id", account.Id())?.to_string()))
+            move || decode_wam(&win("account_id", account.Id())?)
         })
         .await?;
         verify_account(reference, &id)?;
@@ -238,13 +238,13 @@ fn inspect_result(result: &WebTokenRequestResult) -> Result<Grant, String> {
     if raw.len() > MAX_TOKEN_BYTES {
         return Err("Windows authentication returned an oversized token.".into());
     }
-    let access_token = parse_token(Zeroizing::new(raw.to_string()))?;
+    let access_token = parse_token(decode_wam(&raw)?)?;
     let account = win("response_account", response.WebAccount())?;
     let id = win("account_id", account.Id())?;
     if id.len() > MAX_ACCOUNT_BYTES {
         return Err("Windows authentication returned an oversized account reference.".into());
     }
-    let account_ref = Zeroizing::new(id.to_string());
+    let account_ref = decode_wam(&id)?;
     if !valid_reference(&account_ref) {
         return Err("Windows authentication returned an invalid account reference.".into());
     }
@@ -274,6 +274,12 @@ fn check_status(status: WebTokenRequestStatus) -> Result<(), String> {
         }
         _ => Err("Windows authentication returned an unknown status. [unknown_status]".into()),
     }
+}
+
+fn decode_wam(value: &windows::core::HSTRING) -> Result<Zeroizing<String>, String> {
+    String::from_utf16(value)
+        .map(Zeroizing::new)
+        .map_err(|_| "Invalid Windows authentication text.".to_string())
 }
 
 fn parse_token(raw: Zeroizing<String>) -> Result<Zeroizing<String>, String> {
@@ -319,7 +325,7 @@ fn account_key(reference: &str) -> String {
     hash.update(super::CLIENT_ID.as_bytes());
     hash.update(b"\0");
     hash.update(reference.as_bytes());
-    format!("{:x}", hash.finalize())
+    hex::encode(hash.finalize())
 }
 
 fn verify_account(expected: &str, actual: &str) -> Result<(), String> {

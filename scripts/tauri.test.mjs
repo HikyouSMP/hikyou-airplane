@@ -60,3 +60,16 @@ test("unsafe existing-profile Modpack import has no IPC entry", () => {
   expect(commands).toContain("install_modpack_as_profile");
   expect(commands).toContain("restore_retired_profile");
 });
+
+test("retired command UI and filename-based Mod mutations are not exposed by IPC", () => {
+  const registry = readFileSync(resolve(projectRoot, "src-tauri/app_commands.rs"), "utf8");
+  const commands = new Set(Array.from(registry.matchAll(/::(\w+)\s*\[/g), match => match[1]));
+  expect(commands.has("set_profile_mod_choice")).toBe(true);
+  for (const name of [
+    "clear_api_cache", "get_cache_stats", "apply_log_window_backdrop", "open_crash_report_issue",
+    "prepare_smart_profile", "ensure_log_inspector_enabled_cmd",
+    "get_default_shortcut", "suspend_shortcut", "register_shortcut", "copy_profile_options",
+    "get_profile_mods", "get_profile_mod_requests", "remove_requested_mod",
+    "remove_profile_mod", "toggle_profile_mod", "backfill_mod_metadata",
+  ]) expect(commands.has(name)).toBe(false);
+});

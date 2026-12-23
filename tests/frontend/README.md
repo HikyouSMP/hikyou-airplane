@@ -6,7 +6,7 @@ Start the existing Vite dev server, then run from the repository root:
 $env:HIKYOU_TEST_RUNTIME_MODULES = "<bundled node_modules directory containing playwright>"
 $env:HIKYOU_TEST_URL = "http://127.0.0.1:1420"
 $env:HIKYOU_TEST_BROWSER_CHANNEL = "msedge"
-node scripts/frontend-smoke.mjs
+bun scripts/frontend-smoke.mjs
 ```
 
 `HIKYOU_TEST_URL` defaults to the URL above. Without `HIKYOU_TEST_RUNTIME_MODULES`,
@@ -44,5 +44,5 @@ Route isolation and restart/disposal error handling can also be checked without
 a browser, dev server, or external packages:
 
 ```powershell
-node --test tests/frontend/isolation.test.mjs
+bun test ./tests/frontend/isolation.test.mjs
 ```

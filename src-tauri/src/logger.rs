@@ -165,7 +165,7 @@ pub fn init(paths: &LauncherPaths) {
     }
 
     log::info!(
-        "=== Hikyou Launcher {} started ===",
+        "=== Hikyou Airplane {} started ===",
         env!("CARGO_PKG_VERSION")
     );
     log::info!("Log file: {}", filename);

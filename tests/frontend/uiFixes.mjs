@@ -106,33 +106,10 @@ try {
   console.log("UI fixes: measuring button contrast");
   await page.goto(origin, { waitUntil: "domcontentloaded", timeout: 90000 });
   await page.getByRole("button", { name: "Apply", exact: true }).waitFor();
-  const debug = page.getByRole("button", { name: "DEBUG", exact: true });
   const disable = page.getByRole("button", { name: "Disable", exact: true });
   const neutral = page.locator("button.action-button").filter({ hasText: /^Refresh$/ });
   const color = button => button.evaluate(node => getComputedStyle(node).color);
-  assert.deepEqual(await page.locator("[data-tauri-drag-region] button").evaluateAll(nodes => nodes.map(node => getComputedStyle(node).color)), Array(3).fill("rgb(90, 87, 82)"), "all three main-header controls share the quiet resting palette");
-  assert.equal(await color(debug), "rgb(90, 87, 82)");
   assert.equal(await color(disable), await color(neutral));
-  assert.equal(await debug.getAttribute("aria-pressed"), "false");
-  await debug.click();
-  assert.equal(await debug.getAttribute("aria-pressed"), "true");
-  await page.mouse.move(0, 0);
-  await debug.evaluate(node => node.blur());
-  await page.waitForTimeout(150);
-  assert.equal(await color(debug), "rgb(155, 152, 144)", "selected DEBUG is neutral but does not compete with settings actions");
-  await debug.click();
-  await page.mouse.move(0, 0);
-  await debug.evaluate(node => node.blur());
-  await page.waitForTimeout(150);
-  assert.equal(await color(debug), "rgb(90, 87, 82)", "resting DEBUG returns to the quiet palette");
-  const quietIcon = page.locator("[data-tauri-drag-region] .icon-btn").last();
-  await debug.focus();
-  await page.keyboard.press("Tab");
-  assert.equal(await quietIcon.evaluate(node => document.activeElement === node && node.matches(":focus-visible")), true);
-  await page.waitForTimeout(150);
-  assert.equal(await color(quietIcon), "rgb(240, 239, 233)", "keyboard focus reveals a quiet icon");
-  await quietIcon.evaluate(node => node.blur());
-  await page.waitForTimeout(150);
   assert.equal(await color(quietIcon), "rgb(90, 87, 82)", "blur restores the quiet icon");
   const measurements = [];
   for (const underlay of ["#000000", "#262624", "#ffffff"]) {
@@ -152,7 +129,7 @@ try {
         return { label: node.textContent.trim() || node.title, foreground, background, contrast: (Math.max(a, b) + .05) / (Math.min(a, b) + .05) };
       });
     }, `data:image/png;base64,${png.toString("base64")}`);
-    measurements.push({ underlay, scope: "settings/action controls; quiet header states checked separately", controls: values });
+    measurements.push({ underlay, scope: "settings/action controls", controls: values });
     await page.screenshot({ path: join(output, `contrast-${underlay.slice(1)}.png`) });
   }
   await writeFile(join(output, "contrast.json"), JSON.stringify(measurements, null, 2));
@@ -161,5 +138,5 @@ try {
   assert.ok(disabled.every(opacity => opacity <= .4));
   assert.deepEqual(errors, []);
   assert.deepEqual(external, []);
-  console.log("PASS: removal/editing/IME/held-key/modal boundaries, metadata-only icons, zero policy saves, settings/action contrast >=4.5:1, quiet header rest/pressed/keyboard-focus states, disabled distinction, no external requests.");
+  console.log("PASS: removal/editing/IME/held-key/modal boundaries, metadata-only icons, zero policy saves, settings/action contrast >=4.5:1, disabled distinction, no external requests.");
 } finally { await context.close(); await browser.close(); await server?.close(); }

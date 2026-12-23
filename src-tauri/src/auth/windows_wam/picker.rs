@@ -16,7 +16,7 @@ use super::{operation::PendingAction, *};
 struct Registration {
     app: tauri::AppHandle,
     pane: AgileReference<AccountsSettingsPane>,
-    cookie: windows::Foundation::EventRegistrationToken,
+    cookie: i64,
     active: CancellationToken,
 }
 
@@ -62,6 +62,7 @@ pub(super) async fn select_provider(
             WebAccountProviderCommandInvokedHandler::new(move |command| {
                 if !active.is_cancelled() {
                     let result = command
+                        .as_ref()
                         .ok_or_else(|| "Windows account selection was unavailable.".to_string())
                         .and_then(|command| win("picker_provider", command.WebAccountProvider()));
                     *output.lock().unwrap_or_else(|error| error.into_inner()) = Some(result);
@@ -72,14 +73,18 @@ pub(super) async fn select_provider(
         let invoked = win("picker_callback_reference", AgileReference::new(&invoked))?;
         // The native picker owns account discovery; Hikyou neither enumerates
         // nor copies the OS account list. This is Microsoft's consumer WAM flow.
-        let handler = TypedEventHandler::new({
+        let handler = TypedEventHandler::<
+            AccountsSettingsPane,
+            AccountsSettingsPaneCommandsRequestedEventArgs,
+        >::new({
             let active = active.clone();
-            move |_: &Option<AccountsSettingsPane>,
-                  args: &Option<AccountsSettingsPaneCommandsRequestedEventArgs>| {
+            move |_, args| {
                 if active.is_cancelled() {
                     return Ok(());
                 }
-                let Some(args) = args else { return Ok(()) };
+                let Some(args) = args.as_ref() else {
+                    return Ok(());
+                };
                 let deferral = args.GetDeferral()?;
                 let result = (|| {
                     let command = WebAccountProviderCommand::CreateWebAccountProviderCommand(

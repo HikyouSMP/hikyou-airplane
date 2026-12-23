@@ -1,0 +1,132 @@
+use std::sync::Arc;
+
+use tauri::{AppHandle, Manager};
+
+use crate::{LauncherPaths, core};
+
+#[tauri::command]
+pub fn open_folder(path: String, paths: tauri::State<Arc<LauncherPaths>>) -> Result<(), String> {
+    let path = core::paths::validate_open_dir(&paths.root(), &path)?;
+
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("explorer")
+            .arg(path.as_os_str())
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(path.as_os_str())
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(path.as_os_str())
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn hide_main_window(app: AppHandle, reason: String) -> Result<(), String> {
+    if crate::auth::session::is_busy().await {
+        return Ok(());
+    }
+    let Some(window) = app.get_webview_window("main") else {
+        log::warn!(
+            "[window] Hide requested but main window was not found ({})",
+            reason
+        );
+        return Ok(());
+    };
+    log::info!("[window] Hiding main window ({})", reason);
+    window.hide().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn get_launcher_paths(paths: tauri::State<Arc<LauncherPaths>>) -> serde_json::Value {
+    serde_json::json!({
+        "root":          paths.root(),
+        "profiles":      paths.profiles(),
+        "smart_profiles": paths.smart_profiles(),
+        "meta":          paths.meta(),
+        "versions":      paths.versions(),
+        "libraries":     paths.libraries(),
+        "assets":        paths.assets(),
+        "java_versions": paths.java_versions(),
+        "caches":        paths.caches_dir(),
+        "state":         paths.state_dir(),
+    })
+}
+
+#[tauri::command]
+pub fn get_secure_storage_diagnostics() -> crate::auth::crypto::SecureStorageDiagnostics {
+    crate::auth::crypto::diagnostics()
+}
+
+#[tauri::command]
+pub async fn get_smart_profile_statuses(
+    paths: tauri::State<'_, Arc<LauncherPaths>>,
+) -> Result<serde_json::Value, String> {
+    let mut items = Vec::new();
+    for (id, name) in [
+        ("smart:latest-plus", "Latest+"),
+        ("smart:snapshot-plus", "Snapshot+"),
+    ] {
+        let game_dir = match paths.profile_game_dir_for_ref(id) {
+            Ok(dir) => dir,
+            Err(_) => continue,
+        };
+        let sync = core::mods::runtime::status(&paths, id)?;
+        items.push(serde_json::json!({
+            "id": id,
+            "name": name,
+            "game_dir": game_dir,
+            "sync": sync,
+        }));
+    }
+    Ok(serde_json::json!(items))
+}
+
+#[tauri::command]
+pub async fn record_launch_metrics(
+    metrics: core::launcher_state::LaunchMetricsRecord,
+) -> Result<(), String> {
+    let store = core::launcher_state::get()
+        .ok_or_else(|| "launcher state store is not initialized".to_string())?;
+    store.record_launch_metrics(metrics).await
+}
+
+#[tauri::command]
+pub async fn get_launch_metric_history(
+    limit: Option<usize>,
+) -> Result<Vec<core::launcher_state::LaunchMetricsRecord>, String> {
+    let store = core::launcher_state::get()
+        .ok_or_else(|| "launcher state store is not initialized".to_string())?;
+    store.launch_metric_history(limit.unwrap_or(10)).await
+}
+
+#[tauri::command]
+pub fn get_java_debug_info(
+    memory_mb: u32,
+    paths: tauri::State<Arc<LauncherPaths>>,
+) -> Result<serde_json::Value, String> {
+    let status = core::java::runtime_status(&paths)?;
+    let selected = status.installations.iter().find(|runtime| runtime.selected);
+    Ok(serde_json::json!({
+        "found": selected.is_some(),
+        "java_version": selected.map(|r| r.major),
+        "java_full_version": selected.map(|r| &r.java_version),
+        "java_dist": selected.map(|_| "Azul Zulu"),
+        "java_path": selected.map(|r| paths.java_versions().join(&r.directory).join("bin").join(core::java::JAVA_BIN)),
+        "use_zgc": false,
+        "memory_mb": memory_mb,
+        "installations": status.installations,
+        "checks": status.checks,
+    }))
+}

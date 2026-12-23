@@ -1,10 +1,7 @@
 //! 認証情報のセキュアなストレージ管理
 //!
-//! ┌ バックエンド優先順位 ────────────────────────────────────────────────────┐
-//! │ Windows : TPM (NCrypt + AES-256-GCM)  →  DPAPI フォールバック          │
-//! │ macOS   : Keychain (keyring crate)                                      │
-//! │ Linux   : machine-id 由来 AES-256-GCM + パーミッション 600               │
-//! └──────────────────────────────────────────────────────────────────────────┘
+//! The process chooses one store. A session-only process never opens, migrates,
+//! overwrites or deletes credentials from a previous installation.
 //!
 //! 保存モデル:
 //!   秘密情報の正本はアカウント UUID ごとの `auth_<uuid>.bin` 一つだけにする。
@@ -19,6 +16,59 @@ use uuid::Uuid;
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use super::crypto;
+use std::collections::BTreeMap;
+use std::sync::{LazyLock, Mutex};
+
+#[derive(Default)]
+struct SessionAccounts {
+    active: Option<String>,
+    accounts: BTreeMap<String, StoredAuth>,
+}
+
+impl SessionAccounts {
+    fn save(&mut self, auth: &StoredAuth) -> Result<(), String> {
+        let uuid = auth_account_uuid(auth)?;
+        self.accounts.insert(uuid.clone(), auth.clone());
+        self.active = Some(uuid);
+        Ok(())
+    }
+
+    fn load(&self, uuid: Option<&str>) -> Result<StoredAuth, String> {
+        uuid.or(self.active.as_deref())
+            .and_then(|key| self.accounts.get(key))
+            .cloned()
+            .ok_or_else(|| "No login in this session. Please sign in.".into())
+    }
+
+    fn remove(&mut self, uuid: Option<&str>) {
+        if let Some(key) = uuid.or(self.active.as_deref()) {
+            self.accounts.remove(key);
+            if self.active.as_deref() == Some(key) {
+                self.active = None;
+            }
+        }
+    }
+}
+
+fn session_accounts() -> Result<std::sync::MutexGuard<'static, SessionAccounts>, String> {
+    static ACCOUNTS: LazyLock<Mutex<SessionAccounts>> = LazyLock::new(Mutex::default);
+    ACCOUNTS
+        .lock()
+        .map_err(|_| "Session accounts unavailable".into())
+}
+
+pub(crate) fn session_metadata() -> Result<(Vec<PublicAuth>, Option<String>), String> {
+    let state = session_accounts()?;
+    let active = state
+        .active
+        .as_ref()
+        .and_then(|id| state.accounts.get(id))
+        .and_then(|auth| auth.uuid.clone());
+    Ok((
+        state.accounts.values().map(StoredAuth::to_public).collect(),
+        active,
+    ))
+}
 
 /// Outer marker for the current secret-file envelope. Its presence means the
 /// decrypted payload must carry an authenticated storage context.
@@ -88,6 +138,9 @@ impl StoredAuth {
 // ── 公開 async API ────────────────────────────────────────────────────────────
 
 pub async fn save_auth(auth: &StoredAuth) -> Result<(), String> {
+    if crypto::session_only() {
+        return session_accounts()?.save(auth);
+    }
     let uuid = auth_account_uuid(auth)?;
     let serialized = serialize_auth(auth)?;
     tokio::task::spawn_blocking(move || save_active_account_blocking(&uuid, &serialized))
@@ -96,12 +149,30 @@ pub async fn save_auth(auth: &StoredAuth) -> Result<(), String> {
 }
 
 pub async fn load_auth() -> Result<StoredAuth, String> {
+    load_optional_auth()
+        .await?
+        .ok_or_else(|| "No saved authentication data. Please sign in again.".into())
+}
+
+pub(crate) async fn load_optional_auth() -> Result<Option<StoredAuth>, String> {
+    if crypto::session_only() {
+        let accounts = session_accounts()?;
+        return accounts
+            .active
+            .as_ref()
+            .map(|_| accounts.load(None))
+            .transpose();
+    }
     tokio::task::spawn_blocking(load_active_account_blocking)
         .await
         .map_err(|e| format!("load task failed: {}", e))?
 }
 
 pub async fn delete_auth() -> Result<(), String> {
+    if crypto::session_only() {
+        session_accounts()?.remove(None);
+        return Ok(());
+    }
     tokio::task::spawn_blocking(delete_active_account_blocking)
         .await
         .map_err(|e| format!("delete task failed: {}", e))?
@@ -110,14 +181,17 @@ pub async fn delete_auth() -> Result<(), String> {
 // ── アカウント別 async API ────────────────────────────────────────────────────
 
 pub async fn load_account_auth(uuid: String) -> Result<StoredAuth, String> {
+    if crypto::session_only() {
+        return session_accounts()?.load(Some(&normalize_account_uuid(&uuid)?));
+    }
     tokio::task::spawn_blocking(move || {
         let normalized = normalize_account_uuid(&uuid)?;
         let path = per_account_path(&normalized)?;
         let legacy_path = app_dir()?.join(format!("auth_{}.bin", uuid.trim()));
-        if path.exists() {
+        if credential_exists(&path)? {
             return load_blocking(&normalized, &path);
         }
-        if legacy_path != path && legacy_path.exists() {
+        if legacy_path != path && credential_exists(&legacy_path)? {
             let auth = load_blocking(&normalized, &legacy_path)?;
             let serialized = serialize_auth(&auth)?;
             save_account_blocking(&normalized, &serialized)?;
@@ -136,14 +210,18 @@ pub async fn load_account_auth(uuid: String) -> Result<StoredAuth, String> {
 }
 
 pub async fn delete_account_auth(uuid: String) -> Result<(), String> {
+    if crypto::session_only() {
+        session_accounts()?.remove(Some(&normalize_account_uuid(&uuid)?));
+        return Ok(());
+    }
     tokio::task::spawn_blocking(move || {
         let normalized = normalize_account_uuid(&uuid)?;
         let path = per_account_path(&normalized)?;
-        if path.exists() {
+        if credential_exists(&path)? {
             fs::remove_file(&path).map_err(|e| format!("delete failed: {}", e))?;
         }
         let legacy_path = app_dir()?.join(format!("auth_{}.bin", uuid.trim()));
-        if legacy_path != path && legacy_path.exists() {
+        if legacy_path != path && credential_exists(&legacy_path)? {
             fs::remove_file(&legacy_path).map_err(|e| format!("delete failed: {}", e))?;
         }
         clear_active_account_if_matches(&normalized)?;
@@ -162,8 +240,16 @@ pub async fn delete_account_auth(uuid: String) -> Result<(), String> {
 /// decryption. The outer marker lets us distinguish the old unscoped format
 /// during a targeted, one-time migration.
 fn save_blocking(label: &str, path: &Path, plaintext: &[u8]) -> Result<(), String> {
+    if crypto::session_only() {
+        return Err("Session-only mode forbids credential persistence".into());
+    }
     let contextual_plaintext = encode_secret_context(label, plaintext)?;
     let encrypted = crypto::backend().encrypt(label, &contextual_plaintext)?;
+    // A failed provider round trip must leave the last usable record intact.
+    let checked = crypto::backend().decrypt(label, &encrypted)?;
+    if checked.as_slice() != contextual_plaintext.as_slice() {
+        return Err("Credential storage verification failed; previous record retained".into());
+    }
     let mut envelope = Vec::with_capacity(SECRET_FILE_V2_MAGIC.len() + encrypted.len());
     envelope.extend_from_slice(SECRET_FILE_V2_MAGIC);
     envelope.extend_from_slice(&encrypted);
@@ -186,14 +272,21 @@ fn save_active_account_blocking(uuid: &str, serialized: &[u8]) -> Result<(), Str
     write_active_account(uuid)
 }
 
-fn load_active_account_blocking() -> Result<StoredAuth, String> {
-    let active_path = active_account_path()?;
-    if active_path.exists() {
-        let active = read_active_account(&active_path)?;
-        return load_blocking(&active.uuid, &per_account_path(&active.uuid)?);
-    }
+fn credential_exists(path: &Path) -> Result<bool, String> {
+    path.try_exists()
+        .map_err(|e| format!("Cannot inspect credential storage: {}", e.kind()))
+}
 
-    migrate_legacy_default_auth()
+fn load_active_account_blocking() -> Result<Option<StoredAuth>, String> {
+    let active_path = active_account_path()?;
+    if credential_exists(&active_path)? {
+        let active = read_active_account(&active_path)?;
+        return load_blocking(&active.uuid, &per_account_path(&active.uuid)?).map(Some);
+    }
+    if !credential_exists(&auth_bin_path()?)? {
+        return Ok(None);
+    }
+    migrate_legacy_default_auth().map(Some)
 }
 
 /// Migrate the legacy default credential only when no active-account reference
@@ -216,13 +309,13 @@ fn migrate_legacy_default_auth() -> Result<StoredAuth, String> {
 
 fn delete_active_account_blocking() -> Result<(), String> {
     let active_path = active_account_path()?;
-    if !active_path.exists() {
+    if !credential_exists(&active_path)? {
         return Ok(());
     }
 
     let active = read_active_account(&active_path)?;
     let credential_path = per_account_path(&active.uuid)?;
-    if credential_path.exists() {
+    if credential_exists(&credential_path)? {
         fs::remove_file(&credential_path).map_err(|e| format!("delete failed: {}", e))?;
     }
     fs::remove_file(&active_path).map_err(|e| format!("active account cleanup failed: {}", e))?;
@@ -232,7 +325,7 @@ fn delete_active_account_blocking() -> Result<(), String> {
 
 fn clear_active_account_if_matches(uuid: &str) -> Result<(), String> {
     let active_path = active_account_path()?;
-    if !active_path.exists() {
+    if !credential_exists(&active_path)? {
         return Ok(());
     }
     let active = read_active_account(&active_path)?;
@@ -244,10 +337,6 @@ fn clear_active_account_if_matches(uuid: &str) -> Result<(), String> {
 }
 
 fn load_blocking(label: &str, path: &PathBuf) -> Result<StoredAuth, String> {
-    if !path.exists() {
-        return Err("No saved authentication data. Please sign in again.".to_string());
-    }
-
     let data = fs::read(path).map_err(|e| format!("read failed: {}", e))?;
     let (ciphertext, requires_context) = match data.strip_prefix(SECRET_FILE_V2_MAGIC) {
         Some(ciphertext) => (ciphertext, true),
@@ -263,6 +352,9 @@ fn load_blocking(label: &str, path: &PathBuf) -> Result<StoredAuth, String> {
     let plaintext = decode_secret_context(label, &plain, requires_context)?;
     let auth = parse_auth(plaintext)?;
     drop(plain);
+    if label != "default" && auth_account_uuid(&auth)? != normalize_account_uuid(label)? {
+        return Err("Saved credential does not match the selected account".into());
+    }
 
     // Only the exact credential being read is migrated. We do not scan other
     // accounts or re-encrypt healthy current-format credentials during startup.
@@ -475,9 +567,59 @@ fn replace_file_atomically(temp_path: &Path, destination: &Path) -> Result<(), S
 fn app_dir() -> Result<PathBuf, String> {
     let dir = dirs::config_dir()
         .ok_or("Could not resolve the config directory")?
-        .join("hikyou-launcher");
-    fs::create_dir_all(&dir).map_err(|e| format!("directory creation failed: {}", e))?;
-    Ok(dir)
+        .join("hikyou")
+        .join("hikyou-airplane");
+    crate::core::account_directory(&dir, minecraft_account_file)
+}
+
+fn minecraft_account_file(name: &str) -> bool {
+    matches!(name, "active_account.json" | "auth.bin")
+        || name
+            .strip_prefix("auth_")
+            .and_then(|s| s.strip_suffix(".bin"))
+            .is_some_and(|s| matches!(s.len(), 32 | 36) && Uuid::parse_str(s).is_ok())
+}
+
+#[test]
+fn migrate_only_minecraft_credentials() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let root = temp.path();
+    fs::create_dir(root.join("accounts"))?;
+    fs::write(root.join("accounts/auth.bin"), b"test")?;
+    fs::write(root.join("active_account.json"), b"{}")?;
+    fs::write(root.join("auth_other.bin"), b"other")?;
+    let dir = crate::core::account_directory(root, minecraft_account_file)?;
+    assert_eq!(
+        dir,
+        crate::core::account_directory(root, minecraft_account_file)?
+    );
+    assert_eq!(fs::read(dir.join("auth.bin"))?, b"test");
+    assert!(dir.join("active_account.json").is_file());
+    assert!(root.join("auth_other.bin").is_file());
+    // Older copies in both earlier layouts: the current one wins, none is lost.
+    fs::write(root.join("auth.bin"), b"older")?;
+    fs::write(root.join("accounts/auth.bin"), b"old")?;
+    crate::core::account_directory(root, minecraft_account_file)?;
+    assert_eq!(fs::read(dir.join("auth.bin"))?, b"test");
+    assert!(!root.join("auth.bin").exists() && !root.join("accounts/auth.bin").exists());
+    let mut kept = fs::read_dir(root.join("accounts/replaced"))?
+        .map(|entry| fs::read(entry?.path()))
+        .collect::<Result<Vec<_>, _>>()?;
+    kept.sort();
+    assert_eq!(kept, [b"old".to_vec(), b"older".to_vec()]);
+    // Without a current copy, `accounts` is newer than the root.
+    fs::remove_file(dir.join("auth.bin"))?;
+    fs::write(root.join("auth.bin"), b"older")?;
+    fs::write(root.join("accounts/auth.bin"), b"old")?;
+    crate::core::account_directory(root, minecraft_account_file)?;
+    assert_eq!(fs::read(dir.join("auth.bin"))?, b"old");
+    // Anything that is not a plain file still needs a person.
+    fs::remove_file(dir.join("auth.bin"))?;
+    fs::create_dir(dir.join("auth.bin"))?;
+    fs::write(root.join("auth.bin"), b"other")?;
+    assert!(crate::core::account_directory(root, minecraft_account_file).is_err());
+    assert_eq!(fs::read(root.join("auth.bin"))?, b"other");
+    Ok(())
 }
 
 fn auth_bin_path() -> Result<PathBuf, String> {
@@ -515,6 +657,43 @@ mod tests {
         SECRET_CONTEXT_MAGIC, decode_secret_context, encode_secret_context, read_active_account,
         write_active_account_to, write_file_atomic,
     };
+
+    #[test]
+    fn session_accounts_switch_refresh_and_forget_without_restoring_disk() -> Result<(), String> {
+        let mut state = super::SessionAccounts::default();
+        let first = "0123456789abcdef0123456789abcdef";
+        let second = "123456789abcdef0123456789abcdef0";
+        let mut auth = super::StoredAuth {
+            access_token: "fixture".into(),
+            refresh_token: None,
+            microsoft_account_key: None,
+            microsoft_account_ref: None,
+            microsoft_client_id: None,
+            expires_at: 1,
+            username: None,
+            uuid: Some(first.into()),
+        };
+        state.save(&auth)?;
+        auth.uuid = Some(second.into());
+        state.save(&auth)?;
+        assert_eq!(state.load(None)?.uuid.as_deref(), Some(second));
+        let mut switched = state.load(Some(first))?;
+        switched.expires_at = 2;
+        state.save(&switched)?;
+        assert_eq!(state.load(None)?.expires_at, 2);
+        assert_eq!(state.accounts.len(), 2);
+        auth.uuid = None;
+        assert!(state.save(&auth).is_err());
+        assert_eq!(state.load(None)?.uuid.as_deref(), Some(first));
+        state.remove(Some(second));
+        assert!(state.load(Some(second)).is_err());
+        assert!(state.load(None).is_ok());
+        assert!(super::SessionAccounts::default().load(None).is_err());
+        state.remove(None);
+        assert!(state.load(None).is_err());
+        assert!(state.accounts.is_empty());
+        Ok(())
+    }
 
     #[test]
     fn account_reference_roundtrips_only_in_the_private_record() {

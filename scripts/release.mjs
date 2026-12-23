@@ -54,10 +54,12 @@ function prepare(version) {
     run("bun", ["run", "check:privacy"]);
     run("bun", ["run", "test:scripts"]);
     run("bun", ["tauri", "build"]);
-    run("cargo", ["check", "--manifest-path", "src-tauri/Cargo.toml"]);
-    run("cargo", ["fmt", "--manifest-path", "src-tauri/Cargo.toml", "--check"]);
+    run("cargo", ["check", "--workspace", "--locked", "--manifest-path", "src-tauri/Cargo.toml"]);
+    run("cargo", ["fmt", "--all", "--manifest-path", "src-tauri/Cargo.toml", "--check"]);
     run("cargo", [
       "clippy",
+      "--workspace",
+      "--locked",
       "--manifest-path",
       "src-tauri/Cargo.toml",
       "--all-targets",
@@ -65,7 +67,7 @@ function prepare(version) {
       "-D",
       "warnings",
     ]);
-    run("cargo", ["test", "--manifest-path", "src-tauri/Cargo.toml", "--lib", "--tests"]);
+    run("cargo", ["test", "--workspace", "--locked", "--manifest-path", "src-tauri/Cargo.toml", "--lib", "--tests"]);
     run("git", ["diff", "--check"]);
     assertOnlyExpectedChanges(ownedPaths);
     run("git", ["add", "--", ...ownedPaths]);
@@ -102,7 +104,7 @@ function publish() {
 
   run("git", ["push", "origin", "main"]);
   if (!localTagCommit) {
-    run("git", ["tag", "-a", tag, "-m", `Hikyou Launcher ${tag}`]);
+    run("git", ["tag", "-a", tag, "-m", `Hikyou Airplane ${tag}`]);
   }
   run("git", ["push", "origin", tag]);
   console.log(`Published ${tag}. GitHub Actions will build the tagged commit ${head.slice(0, 7)}.`);

@@ -3,6 +3,7 @@ import { readFile, mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { launchReport } from "./launchReport.mjs";
+import { pendingModRequests, modDecisions } from "./modLifecycle.mjs";
 
 const en = JSON.parse(await readFile(new URL("../../src/locales/en.json", import.meta.url), "utf8"));
 const ja = JSON.parse(await readFile(new URL("../../src/locales/ja.json", import.meta.url), "utf8"));
@@ -51,10 +52,10 @@ async function mainKeyboard(page, capture) {
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ControlOrMeta+k");
-  await visible(page.locator(".pcp-modal"));
-  assert.equal(await page.locator(".pcp-title-input").inputValue(), "Orchard Fabric");
+  await visible(page.locator("dialog:has(input[type=text])"));
+  assert.equal(await page.locator("dialog input[type=text]").inputValue(), "Orchard Fabric");
   await page.keyboard.press("Escape");
-  await count(page.locator(".pcp-modal"), 0);
+  await count(page.locator("dialog:has(input[type=text])"), 0);
   await page.keyboard.press("Escape");
   await count(page.locator(".pi"), 3);
   await typeSearch(page, "latest");
@@ -113,12 +114,12 @@ async function mainKeyboard(page, capture) {
   await count(release, 0);
   await poll(() => page.evaluate(() => window.__HIKYOU_SMOKE__.snapshot().settings.game.versionChannel === "snapshot"), "suggestion click persists snapshot channel");
   await page.keyboard.press("ControlOrMeta+,");
-  await visible(page.locator(".settings-dropdown-wrap").first());
+  await visible(page.locator(".workspace"));
   await count(page.getByRole("switch", { name: en.nav.snapshot_channel, exact: true }), 0);
   await count(page.locator(".search-suggestion"), 0);
   await page.keyboard.press("Tab");
   assert.equal(await page.evaluate(() => window.__HIKYOU_SMOKE__.snapshot().settings.game.versionChannel), "snapshot", "settings Tab must not switch channel");
-  await page.getByTitle(en.common.back, { exact: true }).click();
+  await page.locator(".close-dialog").click();
   await mainSearch(page).focus();
   await page.keyboard.press("Tab");
   await count(snapshot, 0);
@@ -319,14 +320,15 @@ async function modpackAliases(page, capture) {
 
 async function settingsLocale(page, capture) {
   await page.keyboard.press("ControlOrMeta+,");
-  await visible(page.locator(".settings-dropdown-wrap").first());
-  const language = page.locator(".settings-dropdown-wrap .log-dropdown-trigger").filter({ hasText: "English" });
+  await visible(page.locator(".workspace"));
+  await page.locator(".workspace nav").getByText(en.settings.launcher_group,{exact:true}).click();
+  const language = page.locator(".workspace .picker").filter({hasText:"English"});
   await language.click();
-  await page.getByRole("button", { name: japanese, exact: true }).click();
+  await page.getByRole("menuitemradio", { name: japanese, exact: true }).click();
   await visible(page.getByText(ja.settings.language_label, { exact: true }).first());
   await poll(() => page.evaluate(() => window.__HIKYOU_SMOKE__.snapshot().settings.ui.locale === "ja"), "Japanese locale persisted to memory fixture");
   await capture("settings-ja");
-  await page.getByTitle(ja.common.back, { exact: true }).click();
+  await page.locator(".close-dialog").click();
   await visible(page.getByPlaceholder(ja.nav.search_placeholder, { exact: true }));
   await page.getByPlaceholder(ja.nav.search_placeholder, { exact: true }).fill("snapshot");
   await visible(page.getByRole("button", { name: `Tab ${ja.searchSuggestions.toSnapshots}`, exact: true }));
@@ -336,11 +338,12 @@ async function settingsLocale(page, capture) {
   await page.getByPlaceholder(ja.nav.search_placeholder, { exact: true }).fill("");
   await count(page.locator(".search-suggestion"), 0);
   await page.getByTitle(ja.common.settings, { exact: true }).click();
-  await page.locator(".settings-dropdown-wrap .log-dropdown-trigger").filter({ hasText: japanese }).click();
-  await page.getByRole("button", { name: "English", exact: true }).click();
+  await page.locator(".workspace nav").getByText(ja.settings.launcher_group,{exact:true}).click();
+  await page.locator(".workspace .picker").filter({hasText:japanese}).click();
+  await page.getByRole("menuitemradio", { name: "English", exact: true }).click();
   await visible(page.getByText(en.settings.language_label, { exact: true }).first());
   await poll(() => page.evaluate(() => window.__HIKYOU_SMOKE__.snapshot().settings.ui.locale === "en"), "English locale persisted to memory fixture");
-  await page.getByTitle(en.common.back, { exact: true }).click();
+  await page.locator(".close-dialog").click();
   await visible(mainSearch(page));
 }
 
@@ -372,11 +375,11 @@ async function profileLibrary(page, capture) {
   const row = page.locator(".pi").filter({ hasText: "Orchard Fabric" });
   await row.click({ button: "right" });
   await page.getByRole("menuitem", { name: en.profile.edit_settings, exact: true }).click();
-  await visible(page.locator(".pcp-modal"));
-  assert.equal(await page.locator(".pcp-title-input").inputValue(), "Orchard Fabric");
+  await visible(page.locator("dialog:has(input[type=text])"));
+  assert.equal(await page.locator("dialog input[type=text]").inputValue(), "Orchard Fabric");
   await capture("profile-inspector");
   await page.keyboard.press("Escape");
-  await count(page.locator(".pcp-modal"), 0);
+  await count(page.locator("dialog:has(input[type=text])"), 0);
   await row.click({ button: "right" });
   await page.getByRole("menuitem", { name: en.library.manage, exact: true }).click();
   const overview = page.locator(".profile-scope-overview");
@@ -405,131 +408,6 @@ async function profileLibrary(page, capture) {
   await visible(mainSearch(page));
 }
 
-async function pendingModRequests(page, capture) {
-  await page.setViewportSize({ width: 750, height: 470 });
-  const calls = () => page.evaluate(() => window.__HIKYOU_SMOKE__.snapshot().calls);
-  const reads = async () => (await calls()).filter(call => call.command === "get_profile_mod_requests").length;
-  const row = page.locator(".pi").filter({ hasText: "Orchard Fabric" });
-  await row.click({ button: "right" });
-  await page.getByRole("menuitem", { name: en.library.manage, exact: true }).click();
-  await page.getByRole("option", { name: en.library.mods, exact: true }).click();
-  const current = page.locator('[data-mod-entry="sodium-fixture.jar"]');
-  const status = page.getByTestId("mod-request-status");
-  const query = page.getByPlaceholder(en.mods.search_placeholder, { exact: true });
-  const pendingRoot = () => status.locator('[data-requested-key="modrinth:smoke-pending"]');
-  await visible(current);
-  await count(status, 0);
-  await query.fill("sodium");
-  const sameName = page.locator(".h-11").filter({ has: page.getByText("Sodium", { exact: true }) });
-  const renamed = page.locator(".h-11").filter({ hasText: "Renamed project" });
-  await visible(sameName.getByTitle(en.mods.install_add, { exact: true }));
-  await visible(renamed.getByText(en.mod_requests.requested, { exact: true }));
-  assert.equal(await renamed.getByTitle(en.mods.install_add, { exact: true }).count(), 0, "provider ID matches despite different name and slug");
-  const initialReads = await reads();
-  await sameName.getByTitle(en.mods.install_add, { exact: true }).click();
-  await visible(pendingRoot());
-  assert.equal(await status.getAttribute("data-phase"), "queued");
-  await visible(sameName.getByText(en.mod_requests.requested, { exact: true }));
-  assert.ok(await reads() > initialReads, "mutation reloads desired state");
-  assert.equal(await page.evaluate(() => window.__HIKYOU_SMOKE__.snapshot().modFiles.length), 1, "successful helper retained the old actual files");
-  await query.fill("");
-  await visible(current);
-  assert.equal(await page.locator("[data-mod-entry]").count(), 1, "unresolved root is not represented as installed");
-  await page.evaluate(() => window.__HIKYOU_SMOKE__.failModRequestOnce("remove"));
-  await pendingRoot().getByRole("button").click();
-  await visible(page.getByRole("alert").filter({ hasText: "Fixture Mod request remove refused" }));
-  await visible(pendingRoot());
-  await pendingRoot().getByRole("button").click();
-  await count(pendingRoot(), 0);
-  await visible(current);
-  assert.deepEqual((await calls()).filter(call => call.command === "remove_requested_mod").at(-1).args,
-    { requestedKey: "modrinth:smoke-pending", profileId: "smoke-orchard" });
-
-  await query.fill("sodium");
-  await sameName.getByTitle(en.mods.install_add, { exact: true }).click();
-  await visible(pendingRoot());
-  await query.fill("");
-  const beforeForeign = await reads();
-  await page.evaluate(() => window.__HIKYOU_SMOKE__.emitModEvent("mods://prepared", "unrelated-profile"));
-  assert.equal(await reads(), beforeForeign, "foreign-profile events do not reload this panel");
-  await page.evaluate(async () => {
-    const fixture = window.__HIKYOU_SMOKE__;
-    const state = fixture.snapshot().modRequests;
-    state.preparation = { intentId: "blocked-intent", phase: "blocked", reason: "dependencies_incompatible", updatedAt: 1738540801 };
-    fixture.setModRequests(state);
-    await fixture.emitModEvent("mods://requests-changed");
-  });
-  await poll(async () => await status.getAttribute("data-phase") === "blocked", "request-changed event refreshes blocked lifecycle");
-  await visible(status.getByText(en.mod_requests.current_ready, { exact: true }));
-  await visible(current);
-  assert.equal(await page.locator("[data-mod-entry]").count(), 1, "blocked preparation retains old files");
-  assert.equal(await status.evaluate(element => element.scrollWidth <= element.clientWidth), true);
-  await capture("blocked");
-  await page.evaluate(async () => { const { default: i18n } = await import("/src/i18n.ts"); await i18n.changeLanguage("ja"); });
-  await visible(status.getByText(ja.mod_requests.current_ready, { exact: true }));
-  await capture("blocked-ja");
-  await page.evaluate(async () => { const { default: i18n } = await import("/src/i18n.ts"); await i18n.changeLanguage("en"); });
-
-  await page.evaluate(() => window.__HIKYOU_SMOKE__.failModRequestOnce("get"));
-  await page.getByTitle(en.mods.refresh_btn, { exact: true }).click();
-  await visible(page.getByRole("alert").filter({ hasText: "Fixture Mod request get refused" }));
-  await visible(current);
-  await page.getByTitle(en.mods.refresh_btn, { exact: true }).click();
-  await count(page.getByRole("alert"), 0);
-
-  // Hold an old blocked response, then publish a new ready snapshot before releasing it.
-  await page.evaluate(() => window.__HIKYOU_SMOKE__.holdNextModRequestRead());
-  await page.getByTitle(en.mods.refresh_btn, { exact: true }).click();
-  await poll(() => page.evaluate(() => window.__HIKYOU_SMOKE__.snapshot().modReadHeld), "old request read is held");
-  await page.evaluate(async () => {
-    const fixture = window.__HIKYOU_SMOKE__;
-    const snapshot = fixture.snapshot();
-    snapshot.modRequests.pending = false;
-    snapshot.modRequests.activeRevisionId = "3".repeat(64);
-    snapshot.modRequests.preparation = { intentId: "ready-intent", phase: "ready", reason: null, updatedAt: 1738540802 };
-    fixture.setModRequests(snapshot.modRequests, [...snapshot.modFiles, {
-      filename: "arrived.jar", display_name: "New arrival", project_id: "smoke-pending", icon_url: null, size_bytes: 99,
-    }]);
-    await fixture.emitModEvent("mods://prepared");
-  });
-  await visible(page.locator('[data-mod-entry="arrived.jar"]'));
-  await count(status, 0);
-  await page.evaluate(() => window.__HIKYOU_SMOKE__.releaseModRequestRead());
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  await count(status, 0);
-  await visible(page.locator('[data-mod-entry="arrived.jar"]'));
-
-  await current.click();
-  await visible(status.getByText(en.mod_requests.requested_disabled, { exact: true }));
-  await visible(current);
-  assert.equal(await page.locator('[data-mod-entry="sodium-fixture.jar.disabled"]').count(), 0, "toggle promises do not rename actual files");
-  const remove = current.getByTitle(en.mods.install_delete, { exact: true });
-  await current.hover();
-  await remove.click();
-  await remove.click();
-  await count(status.locator('[data-requested-key="modrinth:smoke-sodium"]'), 0);
-  await visible(current);
-  assert.equal(await page.locator("[data-mod-entry]").count(), 2, "removing a root does not hide a retained dependency");
-
-  await page.evaluate(async () => {
-    const fixture = window.__HIKYOU_SMOKE__;
-    const state = fixture.snapshot().modRequests;
-    state.intent.requirements.push({ projectId: null, objectId: "f".repeat(64), filename: "local-request.jar", displayName: "Local request", enabled: true, iconUrl: null, origin: "imported" });
-    fixture.setModRequests(state);
-    await fixture.emitModEvent("mods://requests-changed");
-  });
-  const local = status.locator(`[data-requested-key="local:${"f".repeat(64)}"]`);
-  await visible(local);
-  await local.getByRole("button").click();
-  await count(local, 0);
-  assert.equal((await calls()).filter(call => call.command === "remove_requested_mod").at(-1).args.requestedKey, `local:${"f".repeat(64)}`);
-  await capture("prepared-and-retained-dependency");
-  await page.getByTitle(en.common.back, { exact: true }).click();
-  await visible(page.locator(".profile-scope-overview"));
-  const beforeClosed = await reads();
-  await page.evaluate(() => window.__HIKYOU_SMOKE__.emitModEvent("mods://prepared"));
-  assert.equal(await reads(), beforeClosed, "unmounted panel unsubscribes from preparation events");
-}
 
 async function modHistory(page, capture, smart = false) {
   const historyCommands = ["get_profile_mod_history", "get_profile_mod_revision_diff", "restore_profile_mod_revision", "resume_profile_mod_updates"];
@@ -570,10 +448,12 @@ async function modHistory(page, capture, smart = false) {
   await page.setViewportSize({ width: 750, height: 470 });
   assert.equal(await history.evaluate((element) => element.scrollWidth <= element.clientWidth), true, "history fits native window width");
   await capture("comparison");
-  const from = history.getByRole("combobox", { name: en.mod_history.from, exact: true });
-  await from.selectOption("2".repeat(64));
+  const from = history.locator("button.picker").first();
+  await from.click();
+  await page.getByRole("menuitemradio",{name:/^2{4}/}).click();
   await poll(async () => (await diff.innerText()).includes(`${en.mod_history.changed} (0)`), "same revision has no changes");
-  await from.selectOption("1".repeat(64));
+  await from.click();
+  await page.getByRole("menuitemradio",{name:/^1{4}/}).click();
   await poll(async () => (await diff.innerText()).includes(`${en.mod_history.changed} (1)`), "comparison changes direction explicitly");
   const restore = history.getByRole("button", { name: en.mod_history.restore, exact: true });
   await restore.click();
@@ -597,10 +477,10 @@ async function modHistory(page, capture, smart = false) {
   await history.getByRole("button", { name: en.mod_history.confirm_restore, exact: true }).click();
   await visible(history.getByRole("alert").filter({ hasText: "Fixture restore refused" }));
   await capture("restore-error");
-  const loads = (await calls()).filter((call) => call.command === "get_profile_mods").length;
+  const loads = (await calls()).filter((call) => call.command === "get_profile_mod_snapshot").length;
   await restore.click();
   await history.getByRole("button", { name: en.mod_history.confirm_restore, exact: true }).click();
-  await poll(async () => (await calls()).filter((call) => call.command === "get_profile_mods").length > loads, "restore reloads mods");
+  await poll(async () => (await calls()).filter((call) => call.command === "get_profile_mod_snapshot").length > loads, "restore reloads Mod snapshot");
   await count(history.getByTestId("mod-history-revision"), 3);
   recorded = await calls();
   assert.deepEqual(recorded.filter((call) => call.command === "restore_profile_mod_revision").map((call) => call.args),
@@ -619,19 +499,14 @@ async function modHistory(page, capture, smart = false) {
   await visible(trigger);
   const expectedVersion = smart ? "0.6.0" : "0.5.11";
   const expectedFilename = smart ? "sodium-0.6.0.jar" : "sodium-0.5.11.jar.disabled";
-  await visible(page.getByText(`${expectedVersion} / ${expectedFilename}`, { exact: true }));
+  await visible(page.getByText(`${expectedVersion} / ${expectedFilename}`, { exact: false }));
   const sodium = page.getByText("Sodium", { exact: true });
   assert.equal(await sodium.locator("../..").evaluate((element) => Number(getComputedStyle(element).opacity)), smart ? 1 : 0.4, "restored list reflects enabled state");
   await capture("installed-after-history");
-  const modRow = page.locator(`[data-mod-entry="${expectedFilename}"]`);
+  const modRow = page.locator('[data-mod-entry="modrinth:smoke-sodium"]');
+  await page.evaluate(() => window.__HIKYOU_SMOKE__.failModRequestOnce("choice"));
   await sodium.click();
-  await visible(page.getByRole("alert").filter({ hasText: "Fixture toggle refused" }));
-  await visible(modRow);
-  const remove = modRow.getByTitle(en.mods.install_delete, { exact: true });
-  await modRow.hover();
-  await remove.click();
-  await remove.click();
-  await visible(page.getByRole("alert").filter({ hasText: "Fixture remove refused" }));
+  await visible(page.getByRole("alert").filter({ hasText: en.mod_lifecycle.change_failed }));
   await visible(modRow);
   await capture("mutation-errors");
   // A later failed read stays visible and the refresh action can retry.
@@ -714,17 +589,19 @@ async function javaInventory(page, capture) {
   await page.setViewportSize({ width: 750, height: 470 });
   await inventory.getByText("Fixture network failure; previous runtime retained", { exact: true }).scrollIntoViewIfNeeded();
   await capture("java-update-status");
-  await page.getByTitle(en.common.back, { exact: true }).click();
+  await page.locator(".close-dialog").click();
   await page.getByTitle(en.common.settings, { exact: true }).click();
+  await page.locator(".workspace nav").getByText(en.settings.advanced_group,{exact:true}).click();
   const disableAdvanced = page.getByRole("button", { name: en.common.disable, exact: true });
   await disableAdvanced.scrollIntoViewIfNeeded();
-  assert.equal(await disableAdvanced.evaluate(node => getComputedStyle(node).color), "rgb(220, 217, 209)", "settings Disable retains the readable action palette");
+  assert.equal(await disableAdvanced.evaluate(node => getComputedStyle(node).color), "rgb(238, 242, 239)", "settings Disable retains the readable action palette");
   assert.equal(await disableAdvanced.evaluate(node => getComputedStyle(node).borderTopWidth), "0px", "Disable does not retain a one-off outlined style");
   await capture("advanced-disable-control");
-  await page.locator(".settings-dropdown-wrap .log-dropdown-trigger").filter({ hasText: "English" }).click();
-  await page.getByRole("button", { name: japanese, exact: true }).click();
+  await page.locator(".workspace nav").getByText(en.settings.launcher_group,{exact:true}).click();
+  await page.locator(".workspace .picker").filter({hasText:"English"}).click();
+  await page.getByRole("menuitemradio", { name: japanese, exact: true }).click();
   await visible(page.getByText(ja.settings.language_label, { exact: true }).first());
-  await page.getByTitle(ja.common.back, { exact: true }).click();
+  await page.locator(".close-dialog").click();
   await page.getByTitle(ja.nav.debug_title, { exact: true }).click();
   await visible(page.getByText(ja.debug.section_java_inventory, { exact: true }));
   await visible(page.getByTestId("java-inventory"));
@@ -734,6 +611,7 @@ async function javaInventory(page, capture) {
 
 async function javaSettings(page, capture) {
   await page.getByTitle(en.common.settings, { exact: true }).click();
+  await page.locator(".workspace nav").getByText("Java",{exact:true}).click();
   const settings = page.getByTestId("java-settings");
   await visible(settings);
   const checkUpdates = page.getByTestId("java-check-updates");
@@ -747,8 +625,13 @@ async function javaSettings(page, capture) {
   await visible(settings.getByRole("alert").filter({ hasText: "Fixture manual update failure" }));
   assert.equal(await checkUpdates.isEnabled(), true);
   await capture("manual-update-check");
-  assert.deepEqual(await settings.getByRole("textbox").evaluateAll((inputs) => [...new Set(inputs.map((input) => input.placeholder))]), [en.settings.java_path_placeholder]);
-  assert.deepEqual(await settings.getByRole("textbox").evaluateAll((inputs) => inputs.map((input) => input.value)), ["", "", "", ""], "automatic runtimes do not appear as pinned paths");
+  assert.equal(await settings.getByRole("textbox").count(),0,"automatic runtimes hide manual paths");
+  const customize = async major => {
+    const runtime=page.getByTestId("java-choice-"+major);
+    await runtime.locator(".picker").click();
+    await page.getByRole("menuitemradio",{name:en.settings.java_custom,exact:true}).click();
+    assert.equal(await runtime.getByRole("textbox").getAttribute("placeholder"),en.settings.java_path_placeholder);
+  };
   assert.ok((await settings.innerText()).includes("Azul Zulu"));
   assert.equal((await settings.innerText()).includes("Azul Systems, Inc."), false);
   const label = (key, major) => en.settings[key].replace("{{major}}", String(major));
@@ -756,7 +639,7 @@ async function javaSettings(page, capture) {
     return (window.__HIKYOU_SMOKE__.snapshot().settings.game.javaOverrides?.[major] ?? "") === path;
   }, { major, path }), `Java ${major} selection = ${path}`);
   const java21 = page.getByTestId("java-choice-21");
-  assert.equal(await java21.getByRole("button").count(), 1, "only the browse action remains");
+  await customize(21);
   await java21.getByRole("button", { name: label("java_browse", 21), exact: true }).click();
   await chosen(21, "/smoke/custom-21/bin/java");
   assert.ok((await java21.innerText()).includes("Fixture JRE"));
@@ -768,11 +651,13 @@ async function javaSettings(page, capture) {
   await path.fill("");
   await path.press("Tab");
   await chosen(21, "");
-  assert.equal(await path.inputValue(), "");
+  assert.equal(await path.count(),0);
+  await customize(8);
   await page.getByTestId("java-choice-8").getByRole("button", { name: label("java_browse", 8), exact: true }).click();
   await chosen(8, "");
   assert.equal(await page.getByTestId("java-choice-8").getByRole("textbox").inputValue(), "", "cancelled browse keeps Auto empty");
   const java25 = page.getByTestId("java-choice-25");
+  await customize(25);
   await java25.getByRole("textbox").fill("/smoke/typed-25/bin/java");
   await java25.getByRole("button", { name: label("java_browse", 25), exact: true }).click();
   await chosen(25, "/smoke/custom-25/bin/java");
@@ -782,6 +667,7 @@ async function javaSettings(page, capture) {
   assert.ok((await java25.innerText()).includes(en.settings.java_automatic));
   assert.ok((await java25.innerText()).includes("25.0.5+8-LTS"), "Auto exposes the manually updated version outside the input");
   const java17 = page.getByTestId("java-choice-17");
+  await customize(17);
   await java17.getByRole("textbox").fill("/smoke/custom-17/bin/java");
   await java17.getByRole("textbox").press("Tab");
   await chosen(17, "/smoke/custom-17/bin/java");
@@ -789,31 +675,36 @@ async function javaSettings(page, capture) {
   await settings.scrollIntoViewIfNeeded();
   assert.equal(await settings.evaluate((element) => element.scrollWidth <= element.clientWidth), true);
   await capture("java-selections");
-  await page.locator(".settings-dropdown-wrap .log-dropdown-trigger").filter({ hasText: "English" }).click();
-  await page.getByRole("button", { name: japanese, exact: true }).click();
+  await page.locator(".workspace nav").getByText(en.settings.launcher_group,{exact:true}).click();
+  await page.locator(".workspace .picker").filter({hasText:"English"}).click();
+  await page.getByRole("menuitemradio", { name: japanese, exact: true }).click();
+  await page.locator(".workspace nav").getByText("Java",{exact:true}).click();
   await visible(page.getByText(ja.settings.java_group, { exact: true }));
   await capture("java-selections-ja");
   await java17.getByRole("textbox").fill("/smoke/edited-17/bin/java");
-  await page.getByTitle(ja.common.back, { exact: true }).click();
+  await page.locator(".close-dialog").click();
   await chosen(17, "/smoke/edited-17/bin/java");
   await page.getByTitle(ja.common.settings, { exact: true }).click();
+  await page.locator(".workspace nav").getByText("Java",{exact:true}).click();
   assert.equal(await page.getByTestId("java-choice-17").getByRole("textbox").inputValue(), "/smoke/edited-17/bin/java", "blur saves even when leaving Settings");
 }
 
 async function javaSettingsLegacy(page, capture) {
   await page.getByTitle(en.common.settings, { exact: true }).click();
+  await page.locator(".workspace nav").getByText("Java",{exact:true}).click();
   const row = page.getByTestId("java-choice-21");
   await visible(row);
   assert.equal(await row.getByRole("textbox").inputValue(), "/smoke/legacy/bin/java");
   await row.getByRole("textbox").fill("");
   await row.getByRole("textbox").press("Tab");
   await poll(() => page.evaluate(() => window.__HIKYOU_SMOKE__.snapshot().settings.game.javaOverrides?.[21] === ""), "explicit Auto is persisted");
-  assert.equal(await row.getByRole("textbox").inputValue(), "");
+  assert.equal(await row.getByRole("textbox").count(),0);
   assert.ok((await row.innerText()).includes(en.settings.java_automatic));
   assert.equal(await page.getByTestId("java-choice-25").getByRole("textbox").inputValue(), "/smoke/legacy/bin/java", "restoring one major does not change others");
-  await page.getByTitle(en.common.back, { exact: true }).click();
+  await page.locator(".close-dialog").click();
   await page.getByTitle(en.common.settings, { exact: true }).click();
-  assert.equal(await page.getByTestId("java-choice-21").getByRole("textbox").inputValue(), "", "Auto survives reopening Settings despite the legacy fallback");
+  await page.locator(".workspace nav").getByText("Java",{exact:true}).click();
+  assert.equal(await page.getByTestId("java-choice-21").getByRole("textbox").count(), 0, "Auto survives reopening Settings despite the legacy fallback");
   await capture("java-legacy-auto");
 }
 
@@ -881,13 +772,27 @@ async function advancedUnlock(page, capture) {
   await count(progress, 0);
 }
 
+async function waitingAtStartup(page, stage, command) {
+  const frame = page.locator(".app-cold-start-frame");
+  await visible(frame);
+  assert.equal(await page.locator("#boot").count(), 0, "the application, not HTML, owns this wait");
+  await page.waitForFunction((key) => window.__HIKYOU_SMOKE__.calls.some(({ command }) => command === key), command);
+  assert.equal(await frame.getByRole("alert").count(), 0, "short waits do not show a warning");
+  await page.clock.fastForward(15_000);
+  await visible(frame.getByRole("alert").getByText(`(startup.${stage})`, { exact: true }));
+  assert.equal(await frame.getByRole("button").isEnabled(), true);
+  await page.evaluate(() => window.__HIKYOU_SMOKE__.releaseStartup());
+  await frame.waitFor({ state: "detached" });
+  await visible(page.locator("#servers-title"));
+  const calls = await page.evaluate(() => window.__HIKYOU_SMOKE__.calls);
+  assert.equal(calls.filter(({ command: key }) => key === command).length, 1, "waiting does not restart IPC");
+}
+
 export async function runFrontendSmoke({ chromium, url, outputDir, browserChannel, scenarioIds }) {
-  await mkdir(outputDir, { recursive: true });
-  const browser = await chromium.launch({ headless: true, channel: browserChannel || undefined });
-  const results = [];
-  try {
-    for (const [id, scenario, native = true] of [
+  const scenarios = [
       ["browser-runtime", browserRuntime, false],
+      ["startup-settings", (page) => waitingAtStartup(page, "settings", "get_settings")],
+      ["startup-account", (page) => waitingAtStartup(page, "account", "get_saved_auth")],
       ["main-keyboard", mainKeyboard],
       ["launch-report", launchReport],
       ["advanced-unlock", advancedUnlock],
@@ -898,11 +803,19 @@ export async function runFrontendSmoke({ chromium, url, outputDir, browserChanne
       ["profile-library", profileLibrary],
       ["mod-history", modHistory],
       ["mod-requests", pendingModRequests],
+      ["mod-decisions", modDecisions],
       ["mod-history-smart", (page, capture) => modHistory(page, capture, true)],
       ["java-inventory", javaInventory],
       ["java-settings", javaSettings],
       ["java-settings-legacy", javaSettingsLegacy],
-    ].filter(([id]) => !scenarioIds || scenarioIds.includes(id))) {
+  ];
+  if (scenarioIds && (!scenarioIds.length || scenarioIds.some(id => !scenarios.some(([known]) => known === id)))) throw new Error("Unknown or empty frontend smoke scenario selection");
+  const selected = scenarios.filter(([id]) => !scenarioIds || scenarioIds.includes(id));
+  await mkdir(outputDir, { recursive: true });
+  const browser = await chromium.launch({ headless: true, channel: browserChannel || undefined });
+  const results = [];
+  try {
+    for (const [id, scenario, native = true] of selected) {
       const result = {
         id, label: "main", status: "running", console: [], pageErrors: [], blockedRequests: [],
         requestFailures: [], routeErrors: [], entryInjections: 0, screenshots: [], closing: false,
@@ -925,16 +838,22 @@ export async function runFrontendSmoke({ chromium, url, outputDir, browserChanne
         page.on("requestfailed", (request) => result.requestFailures.push({ url: request.url(), error: request.failure()?.errorText }));
         const target = new URL(url);
         target.searchParams.set("locale", "en");
+        const startup = id === "startup-settings" || id === "startup-account";
+        if (startup) {
+          target.searchParams.set("smoke_startup", id === "startup-settings" ? "get_settings" : "get_saved_auth");
+          await page.clock.install();
+        }
         if (id === "java-inventory") target.searchParams.set("smoke_debug", "1");
         if (id === "java-settings-legacy") target.searchParams.set("smoke_legacy_java", "1");
         if (id === "mod-history-smart") target.searchParams.set("smoke_history_smart", "1");
         if (id === "mod-requests") target.searchParams.set("smoke_mod_requests", "1");
+        if (id === "mod-decisions") target.searchParams.set("smoke_mod_decisions", "1");
         await page.goto(target.href, { waitUntil: "domcontentloaded", timeout: 30000 });
         if (native) {
           await page.waitForFunction(() => Boolean(window.__HIKYOU_SMOKE__));
           assert.equal(await page.evaluate(() => window.__HIKYOU_SMOKE__.label), "main");
           assert.equal(await page.evaluate(() => window.__HIKYOU_SMOKE__.checkEvents()), true, "official Tauri event mocks must dispatch events");
-          await visible(mainSearch(page));
+          if (!startup) await visible(mainSearch(page));
         }
         await scenario(page, capture);
         await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));

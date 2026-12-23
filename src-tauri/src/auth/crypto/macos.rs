@@ -140,10 +140,9 @@ mod se_impl {
     const SEC_ACCESS_CONTROL_PRIVATE_KEY_USAGE: u64 = 1 << 30;
 
     /// Keychain に保存する SE 鍵の識別タグ（アプリ固有）
-    const SE_TAG: &[u8] = b"net.hikyou.launcher.se-key.v1";
-    // Persisted key namespace, not the current bundle ID. Renaming it would
-    // strand existing keys; an OS-keystore migration must handle that separately.
-    const LEGACY_KEYCHAIN_ACCESS_GROUP: &str = "io.github.hikyou-smp.hikyou-launcher";
+    const SE_TAG: &[u8] = b"net.hikyou.airplane.se-key.v1";
+    // Airplane starts with a separate credential namespace.
+    const AIRPLANE_KEYCHAIN_ACCESS_GROUP: &str = "io.github.hikyousmp.hikyou-airplane";
 
     // ── RAII ラッパー ─────────────────────────────────────────────────────────
 
@@ -238,7 +237,7 @@ mod se_impl {
     unsafe fn load_se_key() -> Option<CfOwned> {
         unsafe {
             let tag = cf_data(SE_TAG);
-            let ag = cf_str(LEGACY_KEYCHAIN_ACCESS_GROUP);
+            let ag = cf_str(AIRPLANE_KEYCHAIN_ACCESS_GROUP);
             let query = new_dict();
             CFDictionarySetValue(query.0, kSecClass, kSecClassKey);
             CFDictionarySetValue(query.0, kSecAttrKeyClass, kSecAttrKeyClassPrivate);
@@ -291,7 +290,7 @@ mod se_impl {
             // 秘密鍵の属性: 永続保存 + アクセスグループ + アプリタグ + Level 1 アクセス制御
             // kSecAttrAccessGroup: Data Protection Keychain のどのグループに保存するかを指定。
             // Entitlements の keychain-access-groups と一致させる必要がある。
-            let ag = cf_str(LEGACY_KEYCHAIN_ACCESS_GROUP);
+            let ag = cf_str(AIRPLANE_KEYCHAIN_ACCESS_GROUP);
             let priv_attrs = new_dict();
             CFDictionarySetValue(priv_attrs.0, kSecAttrIsPermanent, kCFBooleanTrue);
             CFDictionarySetValue(priv_attrs.0, kSecAttrAccessGroup, ag.0);
@@ -336,11 +335,6 @@ mod se_impl {
     }
 
     // ── 公開 API ──────────────────────────────────────────────────────────────
-
-    /// SE の利用可能性を確認する（鍵の取得/生成を試みる）。
-    pub fn check_availability() -> Result<(), String> {
-        unsafe { get_or_create_se_key().map(|_| ()) }
-    }
 
     /// ECIES で平文を暗号化し base64 文字列を返す。
     pub fn encrypt(plaintext: &[u8]) -> Result<String, String> {
@@ -416,14 +410,6 @@ mod se_impl {
 /// Secure Enclave バックエンド（T2/Apple Silicon）
 #[cfg(target_os = "macos")]
 pub(super) struct SecureEnclaveStorage;
-
-#[cfg(target_os = "macos")]
-impl SecureEnclaveStorage {
-    pub(super) fn new() -> Result<Self, String> {
-        se_impl::check_availability()?;
-        Ok(Self)
-    }
-}
 
 #[cfg(target_os = "macos")]
 impl SecureStorage for SecureEnclaveStorage {
@@ -502,7 +488,7 @@ mod macos_aes {
 
     pub fn derive_key() -> Result<Zeroizing<[u8; 32]>, String> {
         let uuid = hardware_uuid()?;
-        let hk = Hkdf::<Sha256>::new(Some(b"hikyou-launcher-macos-v1"), uuid.as_bytes());
+        let hk = Hkdf::<Sha256>::new(Some(b"hikyou-airplane-macos-v1"), uuid.as_bytes());
         let mut key = Zeroizing::new([0u8; 32]);
         hk.expand(b"aes-256-gcm-key", &mut *key)
             .map_err(|e| format!("macOS credential key derivation failed: {e}"))?;
@@ -510,12 +496,12 @@ mod macos_aes {
     }
 
     pub fn encrypt(plaintext: &[u8]) -> Result<Vec<u8>, String> {
-        use rand::RngCore;
+        use rand::Rng;
         let key_bytes = derive_key()?;
         let cipher = Aes256Gcm::new_from_slice(&*key_bytes)
             .map_err(|_| "AES key initialization failed".to_string())?;
         let mut nonce_bytes = [0u8; 12];
-        rand::thread_rng().fill_bytes(&mut nonce_bytes);
+        rand::rng().fill_bytes(&mut nonce_bytes);
         let nonce = Nonce::from(nonce_bytes);
         let ct = cipher
             .encrypt(&nonce, plaintext)

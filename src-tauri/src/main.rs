@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() -> Result<(), String> {
-    hikyou_launcher_lib::run()
+    hikyou_airplane_lib::run()
 }

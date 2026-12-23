@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import ts from "typescript";
+import { transformWithOxc } from "vite";
 
-const source = await readFile(new URL("../../src/modRequests.ts", import.meta.url), "utf8");
-const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ESNext } }).outputText;
+const source = await readFile(new URL("../../src/features/mods/model/modRequests.ts", import.meta.url), "utf8");
+const compiled = (await transformWithOxc(source, "fixture.ts")).code;
 const { requestedKey, projectFile, projectRequirement, requestStatus, pendingRequirements } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString("base64")}`);
 const requirement = (extra = {}) => ({ projectId: "exact-id", objectId: null, filename: null, displayName: "Sodium", enabled: true, iconUrl: null, origin: "user", ...extra });
 const state = (extra = {}) => ({ intent: { schema: 1, profileId: "profile", requirements: [requirement()], excludedProjects: [] }, activeRevisionId: "ready", pending: true, preparation: null, ...extra });

@@ -2,9 +2,51 @@
 
 ## Mod Revisions
 
+Creation-only defaults belong to `core/mods/policy/template`; ordinary profile creation
+captures them in a recoverable `core/profiles/profile_creation` goal. Launch never reads
+that template. Plus Play uses independent saved intents after explicit one-time
+review in `mods/runtime/plus_setup`. Snapshot+'s freshness-first omissions use a
+separate, revision-bound `snapshot_policy` authorization, not a fabricated user
+answer. Saved worlds withhold automatic omission permission; no world backup is
+claimed. See [selection boundaries](mod-selection-boundaries.md).
+
+Group entry is a separate orchestration step before an ordinary launch.
+The local world binding records the template revision, not the resulting
+client version in the server version field. Untracked or changed bindings
+require a new profile through the normal template preview and review path.
+Creation and rebinding check the revision again; a failed review or stale
+selection cannot authorize launch of the old profile. Previous profiles
+remain on disk. Remote invitations retain the specified Minecraft version.
+Local ViaVersion installations may select a newer release; the presence of
+the plugin does not prove support for a particular protocol.
+
+An ordinary profile's initial preparation precedes its editable-folder launch
+lease. The exact unspawned, uncancelled `LaunchGuard` is the capability allowing
+that preparation despite a launch reservation; background maintenance and another
+attempt cannot borrow it. The caller then acquires the edit lease before reading
+the completed configuration. Warm Fabric launches continue to reuse immutable
+generations without provider resolution.
+
+`src-tauri/crates/mod-policy` is an isolated, side-effect-free Rust contract library
+for selection policy and target-scoped answers. The application uses it through
+`mods/runtime/selection` and `mods/runtime/decisions`; it does not own files or call
+providers. Workspace CI/release checks cover both the contracts and the application.
+See the [lifecycle design](mod-lifecycle-design.md) for the integration scope and
+remaining planner/retention work.
+
+`mods/runtime/selection` projects one versioned snapshot and accepts identity-based
+choice changes. The existing atomic Intent is the single durable choice authority,
+including a monotonic action sequence and explicit inclusion/exclusion/inheritance
+provenance. Legacy exclusions retain unknown origin and are never auto-cleared.
+`mods/runtime/alternatives` bounds feasibility trials after a proven full-graph
+conflict. `mods/runtime/decisions` owns durable proposals, answers and per-revision
+permission locators. Reduced revisions carry a hashed decision-required marker;
+missing, withdrawn or corrupt permission blocks launch and pre-spawn rechecks.
+Consent never bypasses graph validation and does not authorize world changes.
+
 `core/mod_intent` owns desired roots, exclusions and resolved-intent records.
-`core/mod_repository` owns content-addressed artifacts, immutable revision records,
-prepared generations, and atomic published heads. `core/mod_runtime` coordinates
+`core/mods/repository` owns content-addressed artifacts, immutable revision records,
+prepared generations, and atomic published heads. `core/mods/runtime` coordinates
 working copies, local validation, background update discovery, edit/use leases,
 and recoverable checkout. Provider resolution never runs on the warm Latest+
 launch path. See [Mod objects and revisions](mod-objects.md) for the contracts and limits.
@@ -13,10 +55,10 @@ launch path. See [Mod objects and revisions](mod-objects.md) for the contracts a
 `mods::local_graph` selects compatible nested Fabric candidates for both planning
 and final validation; `mod_metadata` owns bounded Fabric JSON compatibility.
 `mods::loader_bundle` reads verified loader-owned candidates, not user Mod intent.
-`mod_runtime/preparation` owns bounded Minecraft/loader candidate selection;
-`mod_runtime/requests` owns durable user changes, and `mod_runtime/record` handles
+`mods/runtime/preparation` owns bounded Minecraft/loader candidate selection;
+`mods/runtime/requests` owns durable user changes, and `mods/runtime/record` handles
 validated imports. UI snapshots remain derived from these backend records.
-`core/native_cache` owns reusable native generations; `core/mod_health` records
+`core/execution/native_cache` owns reusable native generations; `core/mods/health` records
 observed process outcomes without claiming game compatibility.
 
 ## Ownership
@@ -30,31 +72,48 @@ observed process outcomes without claiming game compatibility.
 - Account-bound silent acquisition uses an opaque Windows account reference in the existing encrypted credential record. Old hash-only records require one interactive sign-in when refresh is needed. Logout removes Hikyou's credential, not the Windows account. Refresh failures preserve the record so transient network failures do not delete a login.
 - An Xbox HTTP 401 rejects the Microsoft token: invalidate that WAM result and retry once for the same account. Other errors do not clear the cache or start an automatic interactive login.
 
+## Credential Persistence
+
+Persistence is opt-in by backend capability, not by platform name. The current
+Windows implementation checks hardware backing, current-user scope, disabled
+key export and a DPAPI round trip. New writes protect the entire TPM envelope
+with user-scoped DPAPI (`HDT3` around `HTPM`), inside the context-bound `HSA2`
+record. This adds an independent OS barrier to the RSA-wrapped AES-256-GCM
+key. It does not replace TPM RSA with ML-KEM, or protect a compromised live
+user session. The new encrypted bytes must decrypt correctly before atomic
+replacement. A failed write does not retry using a weaker format.
+
+The authorized Windows reader still accepts legacy TPM envelopes; they do
+not acquire the extra layer until a successful rewrite. No bulk re-encryption
+or deletion occurs. Keep old formats in mind for rollback and backups.
+
+Without an eligible provider, including current Linux and macOS builds,
+account selection, refresh and logout use process-local records only. The app
+does not auto-restore, migrate or remove existing disk credentials in this
+mode. Settings reads project the session roster; saving unrelated settings
+preserves the prior disk roster. Reauthentication is required on restart.
+This does not revoke old tokens, disable OS-managed SSO, protect process
+memory from same-user malware or guarantee that the OS never pages it out.
+Restoring persistence on these platforms requires a reviewed OS-keystore
+backend, a versioned reader and migration/recovery tests.
+
 ## Application Identity
 
-The canonical application ID in `src-tauri/tauri.conf.json` is
-`io.github.hikyousmp.hikyou-launcher`. Repository links use
-`https://github.com/HikyouSMP/hikyou-launcher`. A regression test checks the
-configuration and documentation and rejects accidental old-organization links.
+Airplane uses `io.github.hikyousmp.hikyou-airplane` and a separate WiX family.
+The source repository is `https://github.com/HikyouSMP/hikyou-airplane`.
+The OAuth registration is independent. WebView storage and OS credential keys
+start fresh. Airplane uses the accounts subdirectory under the OS config root's
+`hikyou/hikyou-airplane`; old encrypted records are not imported or deleted.
 
-The former `io.github.hikyou-smp.hikyou-launcher` remains only as an explicitly
-legacy macOS Keychain access-group namespace. It is not the new app's bundle ID.
-Persisted key tags, TPM key names, HKDF salts and encrypted-record formats are
-not renamed: branding changes must not silently orphan credentials. Developer ID
-signing and Keychain entitlement migration still need a device-level test before
-claiming compatibility with an old Secure Enclave-backed installation.
+The app does not import or move data from Hikyou Launcher. It uses
+`hikyou/hikyou-airplane` under the OS data root.
+Existing custom absolute paths outside the managed layout may need adjustment.
 
-Launcher-owned data uses the explicit `hikyou-launcher` directory below the OS
-data root, independently of Tauri's bundle ID. The rename does not move, scan or
-delete profiles, worlds or credentials. Tauri-managed WebView data is keyed by
-the bundle ID and may start fresh; it is not the launcher asset store.
-The Microsoft OAuth client ID is independent and unchanged.
-
-Windows product name and NSIS uninstall registry identity stay unchanged. The
-WiX UpgradeCode is pinned to its previously generated value
-`72d4dea6-df92-56f0-bea9-784697c2e0e3`, verified against the pre-rename generated
-installer. This preserves its installer-family identity; it does not replace an
-executed install/upgrade/uninstall test.
+Group bindings identify a previously used client, not a required copy source.
+Client creation reconciles the managed client directory from the current template
+and compatible saved generations. An absent generation allows fresh creation;
+unreadable or inconsistent generation metadata blocks it. Never substitute an
+ordinary profile or a server directory for missing managed data.
 
 Reference: [Tauri identifier and WiX configuration](https://v2.tauri.app/reference/config/).
 
@@ -67,10 +126,9 @@ before a window/event loop exists still return through the process error path.
 
 Mod maintenance distinguishes absent protection state from unreadable, oversized
 or malformed state. Unknown state blocks changes without replacing the ready
-head. Recommendation edits persist a desired policy and per-profile pending work
-before propagation. Retrying the same policy resumes unfinished targets rather
-than forgetting the difference. Automatic replay cannot unpin a restored profile;
-a fresh explicit policy save is required to override that choice.
+head. Shared recommendation propagation is retired; legacy records remain
+read-only migration input. Independent profile choices cannot be overwritten by
+template edits or recommendation replay. Explicit restores remain pinned.
 
 Removing a normal profile retires its complete directory into `retired-profiles`
 under the launcher data root; it does not purge worlds, configuration or Mods.
@@ -96,6 +154,67 @@ even if a validated installed runtime remains usable for launching.
 CI rejects production `unwrap()`, `expect()` and explicit panic error handling.
 Legacy tests still contain prohibited helpers; this debt is not a policy exception.
 See [principle audit](principle-audit.md) for the bounded audit and remaining work.
+
+## Game storage
+
+- Ordinary, user-created Single Play profiles keep their v4 identity under
+  `profiles/<id>`. Latest+ and Snapshot+ use `profiles/smart-profiles/<key>`.
+  A legacy smart directory is renamed as a unit before startup. A conflict
+  blocks migration instead of merging saves. Do not run an old build against
+  the migrated root.
+- Public API observations use `core/api_cache.rs`. The storage layer
+  (`core/storage/cache.rs`) owns SQLite, not request scheduling. Use `daily` for
+  validated public catalogues, `json` for conditional GETs and `document`
+  when an offline reader also needs a JSON file. Use a distinct namespace per
+  response schema and key by all response-affecting inputs. Never nest fetches
+  inside a cache callback. Catalogue TTL/backoff: 24 h/1 h; search: 5 min/15 s.
+  Trust checks, per-user data, login, integrity checks and artifact storage
+  stay with their domain owners. A cache hit never authorizes execution.
+- Standard multiplayer uses `client/current` and `client/previous`. Publication
+  renames through the internal profile ID without merging directories. Rotation runs on
+  publication, not just after JVM startup. Unverified surplus copies move to
+  state/client-recovery. Legacy slot names are recognized during normalization;
+  conflicting role directories block publication.
+  Legacy `client/archive` is not a generation and is never purged. The UUIDv8 HK
+  namespace selects storage, not authorization. Reuse requires the same
+  Minecraft version, Fabric, template revision and a recorded selection digest.
+  Check enabled project IDs against the durable intent before binding a world.
+  Keep server protocol and client version independent. Inherit from the
+  most recently launched managed client, breaking ties by creation time.
+  Never infer ownership from a display name or import a single-player profile.
+- On successful, non-stopped multiplayer client exit, checkpoint one bounded
+  options.txt at state/client-options/options.txt under the client lease.
+  Before launch, restore only a missing file. Existing options always win.
+  An invalid checkpoint cannot seed a replacement. This is not a backup of
+  worlds, mod configs, or settings changed before a crash.
+- Copy user data under source edit and play leases before publishing the
+  new profile. Local jars go to `imported/<source>/mods`, not a loader scan directory.
+  Resolve managed mods for the target version. After process start keep the
+  active client and most recently created different version; compare superseded
+  generations against the source hash recorded after copy verification.
+  Delete only unchanged, idle managed clients with proof of a retained
+  successor. Do not compare to subsequent user edits in the successor.
+  Missing proof or later source changes block automatic removal.
+- The standard hosted client checks the current Minecraft release against
+  exact Fabric ViaFabricPlus releases and stable loader availability using
+  the public metadata cache. A previous launch is a fallback, not evidence
+  of successful protocol negotiation. The hosted bridge must still support
+  the selected version. Snapshot+, Latest+ and remote invites do not inherit
+  this release policy. Paper upgrades across versions also wait for the client
+  release check. Same-version Paper patch builds can proceed independently.
+- Paper owns `hosted-servers/<world-id>` independently of profile rotation.
+  Every 24 hours, inspect managed plugin jars (including bundled presence).
+  Share one persistent 24-hour release catalogue per plugin across versions
+  and restarts. Failed requests back off for an hour. Disable legacy managed
+  ViaBackwards only after hash verification at stopped-server startup.
+  Do not download into
+  a live server. At start, refresh plugins even on unchanged Paper builds;
+  stage all verified downloads before publishing. Never adopt arbitrary jars.
+  Client selection uses the post-start manifest. Missing Via compatibility
+  metadata falls back to the server version, not the newest client.
+  New Modrinth installs use UUIDv8 MP and `hosted-servers/modpacks/<id>/client`; the sibling
+  `server` is reserved, not a server installer. Profile retirement moves only
+  the client. Existing v4 packs are not reclassified by guessing.
 
 ## Search Suggestions
 
@@ -154,7 +273,16 @@ update this packaging policy deliberately rather than bypass the check.
 
 ## HTTPS Trust
 
-`src-tauri/src/http.rs` owns Rust HTTPS client initialization. Windows and macOS
+`src-tauri/src/http.rs` owns Rust HTTPS client initialization. Rustls uses
+AWS-LC explicitly; reqwest does not select a second provider. TLS 1.3 offers
+hybrid X25519MLKEM768 first. The client rejects a provider configuration that
+loses this preference. Peers may still negotiate classical groups or TLS 1.2;
+there is no retry with weaker certificate verification. This is a compatibility
+policy, not PQ-only mode. Key agreement is distinct from certificate signatures:
+an ML-KEM exchange does not establish that a chain uses ML-DSA.
+
+Account skins and pack icons use the same Rust path. The WebView CSP excludes
+remote image and API origins; Tauri IPC is local. Windows and macOS
 delegate certificate verification to the OS. Linux loads the system CA bundle
 and verifies with webpki; CA updates require restarting the app, not rebuilding
 it. No bundled-root or plaintext-HTTP fallback is enabled. Linux does not gain
@@ -223,13 +351,13 @@ Reference: [Azul Metadata API](https://docs.azul.com/core/install/metadata-api).
 
 ## JVM Policy
 
-`core/jvm_policy` selects optional launcher-owned flags from the actual Java major,
+`core/execution/jvm_policy` selects optional launcher-owned flags from the actual Java major,
 physical/available CPU count, configured heap and available system memory.
 Automatic mode considers G1, Shenandoah and generational ZGC; Java 25's G1 candidate
 also considers compact object headers. Resource thresholds are conservative policy,
 not measured Minecraft performance guarantees. Performance Lab remains explicit.
 
-`core/jvm_probe` verifies candidates with bounded `java -version` / effective flag
+`core/execution/jvm_probe` verifies candidates with bounded `java -version` / effective flag
 output before game creation, without accounts, classpaths or Mod code. Rejected
 optional flags fall back to conservative G1 and then JVM defaults. I/O, timeout and
 runtime-identity changes are errors, not evidence that a collector is unsupported.
@@ -269,10 +397,19 @@ replacement. It preserves the previous installation until validation succeeds;
 internal relative JDK links remain supported, but links that change meaning after
 relocation are rejected.
 
-Modpack writes, mod metadata and datapack operations use `core/managed_fs.rs` for
+Modpack writes, mod metadata and datapack operations use `core/storage/managed_fs.rs` for
 handle-relative I/O. Linked paths and hard-linked read inputs are rejected at
 these boundaries; replacement writes do not truncate an outside hardlink peer.
 This is scoped filesystem confinement, not an OS sandbox for the entire launcher.
+
+## Native extraction
+
+The v2 receipt binds source identity and content, not incidental timestamp
+changes. Never evict v1 slots: an older JVM may still hold them. The three
+manifest extraction properties for LWJGL, JNA and Netty use a separate
+temporary directory per JVM, preserving any relative suffix. The supervisor
+releases it after confirmed exit. Failed observation may leave a directory;
+do not reuse it as a verified native generation.
 
 ## Privacy
 

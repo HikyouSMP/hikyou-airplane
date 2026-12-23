@@ -1,4 +1,4 @@
-import type { AutoMod, LauncherSettings, Profile, VersionManifest } from "../../src/types";
+import type { LauncherSettings, Profile, VersionManifest } from "../../src/types";
 
 export const profiles: Profile[] = [
   { id: "smoke-orchard", name: "Orchard Fabric", mcVersion: "1.21.1", loader: "fabric", loaderVersion: "0.16.10", createdAt: "2025-02-01T12:00:00Z" },
@@ -31,8 +31,3 @@ export const manifest: VersionManifest = {
     { id: "24w33a", type: "snapshot", url: "https://fixture.invalid/24w33a.json", releaseTime: "2024-08-15T12:00:00Z" },
   ],
 };
-
-export const autoMods: AutoMod[] = [{
-  project_id: "smoke-sodium", name: "Sodium", description: "Fixture rendering mod", icon_url: null,
-  enabled: true, tags: [], loaders: ["fabric"], install_rank: 1, keep_priority: 50,
-}];

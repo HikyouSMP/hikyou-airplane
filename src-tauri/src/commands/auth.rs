@@ -8,7 +8,7 @@ use tauri::Manager;
 #[cfg(not(target_os = "windows"))]
 use zeroize::Zeroizing;
 
-use crate::{app_window, auth};
+use crate::auth;
 
 #[cfg(target_os = "windows")]
 #[tauri::command]
@@ -66,7 +66,7 @@ pub async fn start_webview_login(
             .title(
                 window_title
                     .as_deref()
-                    .unwrap_or("Sign into Hikyou Launcher"),
+                    .unwrap_or("Sign into Hikyou Airplane"),
             )
             .inner_size(480.0, 700.0)
             .min_inner_size(400.0, 540.0)
@@ -206,8 +206,10 @@ mod tests {
 }
 
 #[tauri::command]
-pub async fn get_saved_auth() -> Result<auth::PublicAuth, String> {
-    auth::load_auth().await.map(|auth| auth.to_public())
+pub async fn get_saved_auth() -> Result<Option<auth::PublicAuth>, String> {
+    Ok(auth::load_optional_auth()
+        .await?
+        .map(|auth| auth.to_public()))
 }
 
 /// Safe authentication diagnostics. Token values are never returned to the
@@ -230,10 +232,11 @@ pub struct TokenDebugState {
 }
 
 #[tauri::command]
-pub async fn get_auth_token_debug_status() -> AuthTokenDebugStatus {
-    let saved = auth::load_auth().await.ok();
+pub async fn get_auth_token_debug_status() -> Result<AuthTokenDebugStatus, String> {
+    let saved = auth::load_optional_auth().await?;
+    let persistent = !auth::crypto::session_only();
     let minecraft_access = TokenDebugState {
-        persisted: true,
+        persisted: persistent && saved.is_some(),
         managed_by_os: false,
         available: saved
             .as_ref()
@@ -251,7 +254,7 @@ pub async fn get_auth_token_debug_status() -> AuthTokenDebugStatus {
             .is_some_and(|account| !account.is_empty())
     });
     let microsoft_refresh = TokenDebugState {
-        persisted: has_app_refresh,
+        persisted: persistent && has_app_refresh,
         managed_by_os: has_broker_account,
         available: has_app_refresh || has_broker_account,
         // The specific legacy Microsoft Account refresh-token expiry is not
@@ -259,7 +262,7 @@ pub async fn get_auth_token_debug_status() -> AuthTokenDebugStatus {
         expires_at: None,
     };
 
-    AuthTokenDebugStatus {
+    Ok(AuthTokenDebugStatus {
         minecraft_access,
         microsoft_refresh,
         // These are deliberately limited to the active OAuth/Xbox exchange.
@@ -281,15 +284,10 @@ pub async fn get_auth_token_debug_status() -> AuthTokenDebugStatus {
             available: false,
             expires_at: None,
         },
-    }
+    })
 }
 
 #[tauri::command]
 pub async fn logout() -> Result<(), String> {
     auth::session::logout().await
-}
-
-#[tauri::command]
-pub fn apply_log_window_backdrop(app: AppHandle) -> Result<(), String> {
-    app_window::configure_log_backdrop(&app)
 }

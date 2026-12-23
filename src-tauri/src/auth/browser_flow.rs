@@ -4,7 +4,7 @@
 //! share Hikyou's client identity and the Xbox/Minecraft exchange in common.rs.
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use rand::{RngCore, rngs::OsRng};
+use rand::{TryRng, rngs::SysRng};
 use reqwest::Client;
 use sha2::{Digest, Sha256};
 use zeroize::{Zeroize, ZeroizeOnDrop};
@@ -20,9 +20,9 @@ pub struct OAuthSession {
 
 pub fn start_session() -> Result<OAuthSession, String> {
     let client_id = crate::auth::configured_client_id()?;
-    let code_verifier = random_base64url(64);
+    let code_verifier = random_base64url(64)?;
     let code_challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(code_verifier.as_bytes()));
-    let oauth_state = random_base64url(32);
+    let oauth_state = random_base64url(32)?;
     let mut login_url = url::Url::parse(&format!("{AUTHORITY}/authorize"))
         .map_err(|error| format!("Microsoft authorization URL is invalid: {error}"))?;
     login_url
@@ -84,10 +84,12 @@ async fn exchange_code(
         .map_err(|error| format!("token response parse failed: {error}"))
 }
 
-fn random_base64url(length: usize) -> String {
+fn random_base64url(length: usize) -> Result<String, String> {
     let mut bytes = zeroize::Zeroizing::new(vec![0_u8; length]);
-    OsRng.fill_bytes(&mut bytes);
-    URL_SAFE_NO_PAD.encode(bytes.as_slice())
+    SysRng
+        .try_fill_bytes(&mut bytes)
+        .map_err(|_| "OS random source unavailable")?;
+    Ok(URL_SAFE_NO_PAD.encode(bytes.as_slice()))
 }
 
 #[cfg(test)]
