@@ -13,6 +13,9 @@
     onClose?: () => void;
   } = $props();
   const { t } = createTranslation();
+  // Storage failures arrive as internal codes; keep the code for support.
+  const message = $derived(errorMessage && /^accounts?_[a-z_]+$/.test(errorMessage)
+    ? `${t("common.account_read_failed")} (${errorMessage})` : errorMessage);
 </script>
 
 {#if isOpen}
@@ -26,7 +29,7 @@
       {:else}
         <div class="mark error"><XCircle size={32}/></div>
         <h2 id="login-result" class="modal-title">{t("login_modal.error_title")}</h2>
-        <p class="modal-body" role="alert">{errorMessage || t("login_modal.error_unknown")}</p>
+        <p class="modal-body" role="alert">{message || t("login_modal.error_unknown")}</p>
         <div class="modal-actions">
           <button class="modal-btn" onclick={onClose}>{t("common.close")}</button>
           <button class="modal-btn primary" onclick={onRetry}>{t("login_modal.try_again")}</button>

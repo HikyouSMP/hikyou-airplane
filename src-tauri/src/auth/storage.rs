@@ -596,9 +596,29 @@ fn migrate_only_minecraft_credentials() -> Result<(), Box<dyn std::error::Error>
     assert_eq!(fs::read(dir.join("auth.bin"))?, b"test");
     assert!(dir.join("active_account.json").is_file());
     assert!(root.join("auth_other.bin").is_file());
+    // Older copies in both earlier layouts: the current one wins, none is lost.
+    fs::write(root.join("auth.bin"), b"older")?;
+    fs::write(root.join("accounts/auth.bin"), b"old")?;
+    crate::core::account_directory(root, minecraft_account_file)?;
+    assert_eq!(fs::read(dir.join("auth.bin"))?, b"test");
+    assert!(!root.join("auth.bin").exists() && !root.join("accounts/auth.bin").exists());
+    let mut kept = fs::read_dir(root.join("accounts/replaced"))?
+        .map(|entry| fs::read(entry?.path()))
+        .collect::<Result<Vec<_>, _>>()?;
+    kept.sort();
+    assert_eq!(kept, [b"old".to_vec(), b"older".to_vec()]);
+    // Without a current copy, `accounts` is newer than the root.
+    fs::remove_file(dir.join("auth.bin"))?;
+    fs::write(root.join("auth.bin"), b"older")?;
+    fs::write(root.join("accounts/auth.bin"), b"old")?;
+    crate::core::account_directory(root, minecraft_account_file)?;
+    assert_eq!(fs::read(dir.join("auth.bin"))?, b"old");
+    // Anything that is not a plain file still needs a person.
+    fs::remove_file(dir.join("auth.bin"))?;
+    fs::create_dir(dir.join("auth.bin"))?;
     fs::write(root.join("auth.bin"), b"other")?;
     assert!(crate::core::account_directory(root, minecraft_account_file).is_err());
-    assert_eq!(fs::read(dir.join("auth.bin"))?, b"test");
+    assert_eq!(fs::read(root.join("auth.bin"))?, b"other");
     Ok(())
 }
 

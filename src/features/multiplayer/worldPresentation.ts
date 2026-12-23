@@ -1,8 +1,16 @@
 import type { Group, ServerState, World } from "./api";
 
 const admissionErrors: Record<string, string> = {
-  relay_failed:"relay_failed",
-  relay_timeout:"relay_failed",
+  relay_unavailable:"relay_failed",
+  relay_start_failed:"relay_failed",
+  relay_pipe_failed:"relay_failed",
+  relay_failed:"relay_host_absent",
+  relay_timeout:"relay_host_absent",
+  relay_not_listening:"relay_share",
+  relay_busy:"relay_busy",
+  relay_denied:"relay_denied",
+  relay_unanswered:"relay_unanswered",
+  relay_guest_outdated:"relay_guest_outdated",
   relay_not_configured:"relay_setup",
   server_owner_required: "owner_required",
   server_admission_unconfirmed: "admission_unconfirmed",

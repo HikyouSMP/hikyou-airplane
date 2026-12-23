@@ -195,9 +195,10 @@ async fn current_identity(owner_id: Uuid, guest: Option<&str>) -> Result<Identit
     Ok(identity)
 }
 
+// No namespace: Fabric rejects the Bukkit-only `minecraft:` prefix.
 fn allow_command(name: &str) -> Result<String, String> {
     super::super::groups::validate_player_name(name)?;
-    Ok(format!("minecraft:whitelist add {name}"))
+    Ok(format!("whitelist add {name}"))
 }
 
 pub async fn prepare(
@@ -254,7 +255,7 @@ pub async fn prepare(
 fn only_one_literal_player_can_be_added() {
     assert_eq!(
         allow_command("Player_1").as_deref(),
-        Ok("minecraft:whitelist add Player_1")
+        Ok("whitelist add Player_1")
     );
     for invalid in ["", "@a", "a b", "user\nstop", "user/2", "abcdefghijklmnopq"] {
         assert!(allow_command(invalid).is_err());
@@ -335,11 +336,27 @@ pub struct History {
     skipped: usize,
 }
 
-// Read only Paper's own player metadata. Whitelist membership is not evidence of a visit.
+// A vanilla server records names only in its cache; an unreadable cache is an error.
+fn cached_names(dir: &Dir) -> Result<std::collections::HashMap<Uuid, String>, String> {
+    #[derive(Deserialize)]
+    struct Cached {
+        name: String,
+        uuid: Uuid,
+    }
+    if managed_fs::inspect(dir, Path::new("usercache.json"))?.is_none() {
+        return Ok(Default::default());
+    }
+    let entries: Vec<Cached> = serde_json::from_slice(&read(dir, "usercache.json")?)
+        .map_err(|_| "history_names_invalid")?;
+    Ok(entries.into_iter().map(|e| (e.uuid, e.name)).collect())
+}
+
+// Player data is evidence of a visit; whitelist membership is not. Paper stores the
+// name and time inside. Fabric does not: the file is last saved when the player leaves.
 pub fn history(path: &Path) -> Result<History, String> {
     #[derive(Deserialize)]
     struct Data {
-        bukkit: Bukkit,
+        bukkit: Option<Bukkit>,
     }
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]
@@ -349,6 +366,7 @@ pub fn history(path: &Path) -> Result<History, String> {
     }
 
     let root = managed_fs::root(path)?;
+    let names = cached_names(&root)?;
     let mut by_id = std::collections::BTreeMap::<Uuid, Visit>::new();
     let mut skipped = 0;
     let mut scanned = 0;
@@ -370,11 +388,21 @@ pub fn history(path: &Path) -> Result<History, String> {
                 continue;
             };
             let data = managed_fs::read_file(&dir, Path::new(&file)).and_then(|reader| {
+                let saved = reader.metadata().and_then(|m| m.modified()).ok();
                 super::map::decode::<Data>(flate2::read::GzDecoder::new(
                     reader.take(2 * 1024 * 1024),
                 ))
+                .map(|data| (data.bukkit, saved))
             });
-            let Ok(Data { bukkit }) = data else {
+            let visit = match data {
+                Ok((Some(bukkit), _)) => Some(bukkit),
+                Ok((None, saved)) => names.get(&id).zip(saved).map(|(name, saved)| Bukkit {
+                    last_known_name: name.clone(),
+                    last_played: chrono::DateTime::<chrono::Utc>::from(saved).timestamp_millis(),
+                }),
+                Err(_) => None,
+            };
+            let Some(bukkit) = visit else {
                 skipped += 1;
                 continue;
             };
@@ -431,5 +459,34 @@ fn history_reads_only_real_visits_and_reports_invalid_data()
     assert_eq!(result.skipped, 1);
     assert_eq!(result.visits.len(), 1);
     assert_eq!(result.visits.first().map(|v| v.last_played), Some(200));
+    Ok(())
+}
+
+#[test]
+fn fabric_history_uses_the_name_cache_and_save_time() -> Result<(), Box<dyn std::error::Error>> {
+    use std::io::Write;
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path().join("world/players/data");
+    std::fs::create_dir_all(&dir)?;
+    let (known, unknown) = (Uuid::new_v4(), Uuid::new_v4());
+    let bytes = fastnbt::to_bytes(&serde_json::json!({"DataVersion":1}))?;
+    for id in [known, unknown] {
+        let file = std::fs::File::create(dir.join(format!("{id}.dat")))?;
+        let mut writer = flate2::write::GzEncoder::new(file, flate2::Compression::fast());
+        writer.write_all(&bytes)?;
+        writer.finish()?;
+    }
+    let cache = temp.path().join("usercache.json");
+    std::fs::write(
+        &cache,
+        serde_json::to_vec(
+            &serde_json::json!([{"name":"Kai","uuid":known,"expiresOn":"2027-01-01"}]),
+        )?,
+    )?;
+    let result = history(temp.path())?;
+    assert_eq!(result.skipped, 1);
+    assert!(matches!(result.visits.as_slice(), [v] if v.name == "Kai" && v.last_played > 0));
+    std::fs::write(cache, b"broken")?;
+    assert!(history(temp.path()).is_err());
     Ok(())
 }

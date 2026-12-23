@@ -71,6 +71,8 @@ macro_rules! application_commands {
             groups::relay_guest_release [],
             groups::connect_relay_guest [],
             groups::listen_for_relay_guest [],
+            groups::stop_relay_listening [],
+            groups::cancel_relay_guest [],
             groups::stop_hosted_server [],
             groups::get_hosted_server_log [],
             groups::send_hosted_command [],

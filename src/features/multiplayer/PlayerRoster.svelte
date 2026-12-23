@@ -100,7 +100,7 @@
   });
   async function execute(){
     if(!running||sending||!pending)return;
-    const line="minecraft:"+pending+(withReason&&reason.trim()?" "+reason.trim():"");
+    const line=pending+(withReason&&reason.trim()?" "+reason.trim():"");
     if(new TextEncoder().encode(line).length>256||/[\r\n]/.test(line)){failed=true;return}
     if(await send(line)){
       if(pending==="whitelist on"||pending==="whitelist off"){

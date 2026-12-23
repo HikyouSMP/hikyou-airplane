@@ -71,7 +71,9 @@ export function useWorldEntry(options: EntryOptions) {
   async function cancel(world:World){
     if(!canCancel(world))return;
     attempts.delete(world.id);
+    const asking=status[world.id]===t("groups.relay_wait");
     delete status[world.id];
+    if(asking)await invoke("cancel_relay_guest");
     if(playingWorld===world.id && world.clientProfileId){
       const phase=options.runStates[world.clientProfileId]?.phase;
       if(phase==="launching"||phase==="downloading")await options.cancelClient(world.clientProfileId);

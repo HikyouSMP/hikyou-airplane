@@ -389,6 +389,20 @@ pub async fn listen_for_relay_guest(
 }
 
 #[tauri::command]
+pub async fn stop_relay_listening(
+    server_id: String,
+    paths: tauri::State<'_, Arc<LauncherPaths>>,
+) -> Result<(), String> {
+    require_host(&paths, &server_id).await?;
+    core::hosted_server::relay::stop_listening(&server_id)
+}
+
+#[tauri::command]
+pub fn cancel_relay_guest() {
+    core::hosted_server::relay::cancel_connect()
+}
+
+#[tauri::command]
 pub fn relay_guest_configured() -> bool {
     core::hosted_server::relay::guest_configured()
 }

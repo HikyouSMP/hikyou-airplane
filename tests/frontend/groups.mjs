@@ -241,10 +241,10 @@ try {
   assert.deepEqual(await page.evaluate(()=>window.fixtureCommands()),["list"]);
   await page.locator(".confirm").getByRole("button",{name:copy.action_kick}).click();
   await page.waitForFunction(()=>window.fixtureCommands().length===2);
-  assert.deepEqual(await page.evaluate(()=>window.fixtureCommands()),["list","minecraft:kick Yuki Test reason"]);
+  assert.deepEqual(await page.evaluate(()=>window.fixtureCommands()),["list","kick Yuki Test reason"]);
   await input.fill("hello");
   await input.press("Enter");
-  await page.waitForFunction(()=>window.fixtureCommands().includes("minecraft:say hello"));
+  await page.waitForFunction(()=>window.fixtureCommands().includes("say hello"));
   const copyBounds=await button(copy.copy_link).boundingBox();
   assert.equal(await button(copy.copy_link).evaluate(el=>getComputedStyle(el).whiteSpace),"nowrap");
   assert.ok(await page.locator("main").evaluate(el=>el.scrollHeight<=el.clientHeight+1),"management should fit without page scroll");

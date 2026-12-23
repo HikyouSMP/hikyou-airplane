@@ -29,22 +29,14 @@
     onStop: (world: World) => void;
   } = $props();
   import Toggle from "../../components/ui/Switch.svelte";
+  import { relayListening } from "./relayListening.svelte";
   const translation = createTranslation();
   const { t } = translation;
   let shareNames=$state(false);
   let relayEnabled=$state(false);
   let guestEnabled=$state(false);
   onMount(()=>{void invoke<boolean>("relay_guest_configured").then(value=>guestEnabled=value).catch(()=>guestEnabled=false)});
-  let relayWorld=$state<string>();
   onMount(()=>{void invoke<boolean>("relay_configured").then(value=>relayEnabled=value).catch(()=>relayEnabled=false)});
-  async function listenRelay(id:string){
-    if(relayWorld)return;
-    relayWorld=id;
-    inviteError="";
-    try { await invoke("listen_for_relay_guest",{serverId:id}); }
-    catch(error){if(world.id===id && !["relay_session_ended","relay_declined"].includes(String(error)))inviteError=t("groups.relay_failed")}
-    finally {relayWorld=undefined}
-  }
   const shareId=$props.id();
   const planId=shareId+"-fabric";
   let planTrigger=$state<HTMLButtonElement>();
@@ -142,7 +134,7 @@
     const draft=line;
     posting=true;
     try {
-      if(await dispatch(input.startsWith("/")?input.slice(1):"minecraft:say "+input) && line===draft)line="";
+      if(await dispatch(input.startsWith("/")?input.slice(1):"say "+input) && line===draft)line="";
     } finally { posting=false }
   }
   async function send(command:string){
@@ -277,10 +269,11 @@
               }}>
               <div class="panel-title"><strong>{t("groups.invite_link")}</strong><button class="ghost" aria-label={t("common.close")} popovertarget={shareId} popovertargetaction="hide"><X size={18}/></button></div>
               {#if relayEnabled && owner && world.hostedHere && state==="running"}
-                {#if guestEnabled && relayWorld===world.id}
-                  <button class="ghost" disabled={blocked || Boolean(status)} onclick={()=>onJoin(world,true)}>{t("groups.relay_trial")}</button>
+                {#if relayListening.world===world.id}
+                  {#if guestEnabled}<button class="ghost" disabled={blocked || Boolean(status)} onclick={()=>onJoin(world,true)}>{t("groups.relay_trial")}</button>{/if}
+                  <button class="ghost" disabled={relayListening.stopping} onclick={()=>relayListening.stop()}>{t(relayListening.stopping?"groups.relay_stopping":"groups.relay_stop")}</button>
                 {:else}
-                  <button class="ghost" disabled={!!relayWorld} onclick={()=>listenRelay(world.id)}>{t(relayWorld===world.id?"groups.relay_active":"groups.relay_listen")}</button>
+                  <button class="ghost" disabled={!!relayListening.world} onclick={()=>relayListening.listen(world.id)}>{t("groups.relay_listen")}</button>
                 {/if}
               {/if}
               <div class="ticket-public"><span>{t("groups.ticket_public")}</span><Toggle label={t("groups.ticket_public")} checked={shareNames} onchange={value=>{shareNames=value;copied=false}}/></div>
@@ -295,8 +288,9 @@
       {#if joinError[world.id]}<p class="error" role="alert">{joinError[world.id]}</p>{/if}
       {#if entryNotice}<p class="status" role="status">{entryNotice}</p>{/if}
       {#if inviteError}<p class="error" role="alert">{inviteError}</p>{/if}
+      {#if relayListening.failure(world.id)}<p class="error" role="alert">{serverErrorText(relayListening.failure(world.id),t)}</p>{/if}
 
-      <p class={["hint", { "concealed": !((state==="running" && owner) || (!world.hostedHere && world.address)) }]}>{world.hostedHere?t(relayEnabled?"groups.relay_share":"groups.invite_no_relay"):t("groups.invite_ready")}</p>
+      <p class={["hint", { "concealed": !((state==="running" && owner) || (!world.hostedHere && world.address)) }]}>{world.hostedHere?t(relayListening.world===world.id?"groups.relay_active":relayEnabled?"groups.relay_share":"groups.invite_no_relay"):t("groups.invite_ready")}</p>
       {#key world.id}
         <section class="management">
           <p class="hint">Minecraft {world.mcVersion}</p>
