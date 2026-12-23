@@ -25,7 +25,7 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         log::error!("{message}");
         let handle = app.handle().clone();
         app.dialog()
-            .message(format!("{message}\n\nHikyou did not complete startup. Do not delete your profiles to repair this error.\nReport this diagnostic at https://github.com/HikyouSMP/hikyou-launcher/issues"))
+            .message(format!("{message}\n\nHikyou did not complete startup. Do not delete your profiles to repair this error.\nReport this diagnostic at https://github.com/HikyouSMP/hikyou-airplane/issues"))
             .title("Hikyou Airplane")
             .kind(MessageDialogKind::Error)
             .show(move |_| handle.exit(1));

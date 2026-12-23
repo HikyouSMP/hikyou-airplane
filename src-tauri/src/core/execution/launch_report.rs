@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-pub const ISSUE_URL: &str = "https://github.com/HikyouSMP/hikyou-launcher/issues/new";
+pub const ISSUE_URL: &str = "https://github.com/HikyouSMP/hikyou-airplane/issues/new";
 const MAX_ERROR_BYTES: usize = 16 * 1024;
 const MAX_URL_BYTES: usize = 6000;
 const MAX_COUNTER: u32 = 1_000_000;
@@ -319,7 +319,7 @@ mod tests {
         let url = issue_url(report.context.clone(), true)?;
         let parsed = url::Url::parse(&url).map_err(|_| "test URL parse failed")?;
         assert_eq!(parsed.origin().ascii_serialization(), "https://github.com");
-        assert_eq!(parsed.path(), "/HikyouSMP/hikyou-launcher/issues/new");
+        assert_eq!(parsed.path(), "/HikyouSMP/hikyou-airplane/issues/new");
         assert!(url.len() <= MAX_URL_BYTES);
         let pairs: Vec<_> = parsed.query_pairs().collect();
         assert_eq!(pairs.len(), 2);

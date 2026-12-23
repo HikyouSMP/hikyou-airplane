@@ -36,7 +36,7 @@ pub struct PluginRelease {
 fn client() -> Result<reqwest::Client, String> {
     crate::http::builder()?
         .user_agent(format!(
-            "HikyouAirplane/{} (https://github.com/HikyouSMP/hikyou-launcher)",
+            "HikyouAirplane/{} (https://github.com/HikyouSMP/hikyou-airplane)",
             env!("CARGO_PKG_VERSION")
         ))
         .timeout(std::time::Duration::from_secs(30))

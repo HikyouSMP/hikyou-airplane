@@ -556,7 +556,7 @@
     "copy": "レポートをコピー",
     "open": "GitHubを開く",
     "prepare_failed": "レポートを準備できませんでした。再試行するか、この画面を閉じてGitHubで手動で報告してください。",
-    "open_failed": "GitHubを開けませんでした。レポートをコピーし、github.com/HikyouSMP/hikyou-launcher の新規Issueに貼り付けてください。",
+    "open_failed": "GitHubを開けませんでした。レポートをコピーし、github.com/HikyouSMP/hikyou-airplane の新規Issueに貼り付けてください。",
     "copy_failed": "コピーできませんでした。プレビューのテキストを選択して手動でコピーしてください。",
     "opened": "ブラウザにGitHubを開くよう要求しました。投稿はGitHub上で確認して行ってください。開かない場合はレポートをコピーしてください。",
     "copied": "レポートをコピーしました。"

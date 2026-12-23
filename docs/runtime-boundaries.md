@@ -100,15 +100,13 @@ backend, a versioned reader and migration/recovery tests.
 ## Application Identity
 
 Airplane uses `io.github.hikyousmp.hikyou-airplane` and a separate WiX family.
-The source repository remains `https://github.com/HikyouSMP/hikyou-launcher`.
+The source repository is `https://github.com/HikyouSMP/hikyou-airplane`.
 The OAuth registration is independent. WebView storage and OS credential keys
 start fresh. Airplane uses the accounts subdirectory under the OS config root's
 `hikyou/hikyou-airplane`; old encrypted records are not imported or deleted.
 
-Only the standalone migration script moves the legacy data directory and its
-legacy subdirectories. Run it before first launch. It renames the whole directory, including any dormant
-credential files on platforms with shared config and data roots. The app uses
-`hikyou/hikyou-airplane` under the OS data root, with no automatic migration.
+The app does not import or move data from Hikyou Launcher. It uses
+`hikyou/hikyou-airplane` under the OS data root.
 Existing custom absolute paths outside the managed layout may need adjustment.
 
 Group bindings identify a previously used client, not a required copy source.

@@ -147,8 +147,8 @@ Official releases inject Hikyou's Microsoft application ID in GitHub Actions.
 Forks must provide their own `HIKYOU_MSA_CLIENT_ID`; see `.env.example`.
 
 ```bash
-git clone https://github.com/HikyouSMP/hikyou-launcher.git
-cd hikyou-launcher
+git clone https://github.com/HikyouSMP/hikyou-airplane.git
+cd hikyou-airplane
 bun ci
 bun run tauri build
 ```
