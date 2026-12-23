@@ -188,13 +188,9 @@ export async function modDecisions(page, capture) {
   assert.equal(await notice.getByRole("button").count(), 1, "deferred offers accept only");
   const accept = notice.getByRole("button", { name: named(en.mod_decisions.accept), exact: true });
   const beforeAccept = (await calls(page)).filter(call => call.command === "answer_mod_decision").length;
-  await accept.focus();
-  await accept.press("Enter");
   await visible(notice.getByText(en.mod_decisions.composition_warning, { exact: true }));
   assert.equal((await calls(page)).filter(call => call.command === "answer_mod_decision").length, beforeAccept);
-  const confirm = notice.getByRole("button", { name: named(en.mod_decisions.confirm_accept), exact: true });
-  assert.equal(await confirm.evaluate(node => document.activeElement === node), true, "explicit confirmation retains its button focus");
-  await confirm.press("Enter");
+  await accept.press("Enter");
   await poll(async () => await notice.getAttribute("data-phase") === "accepted", "deferred permission is accepted");
   await backToMain(page);
   await gone(notice);
@@ -202,7 +198,6 @@ export async function modDecisions(page, capture) {
   await visible(notice);
   assert.equal(await notice.getAttribute("data-phase"), "accepted", "accepted permission survives panel remount");
   await notice.getByRole("button", { name: named(en.mod_decisions.revoke), exact: true }).click();
-  await notice.getByRole("button", { name: named(en.mod_decisions.confirm_revoke), exact: true }).click();
   await gone(notice);
   assert.equal((await snapshot(page)).modDecisions[0].phase, "revoked");
   await backToMain(page);
@@ -216,10 +211,9 @@ export async function modDecisions(page, capture) {
   });
   const direct = page.locator('[data-mod-decision="pending-direct"]');
   await visible(direct);
-  await direct.getByRole("button", { name: named(en.mod_decisions.accept), exact: true }).click();
   await visible(direct.getByText(en.mod_decisions.composition_warning, { exact: true }));
-  await capture("pending-confirmation");
-  await direct.getByRole("button", { name: named(en.mod_decisions.confirm_accept), exact: true }).press("Enter");
+  await capture("pending-review");
+  await direct.getByRole("button", { name: named(en.mod_decisions.accept), exact: true }).click();
   await gone(direct);
   const recorded = await calls(page);
   assert.equal((await snapshot(page)).modDecisions[0].phase, "accepted");

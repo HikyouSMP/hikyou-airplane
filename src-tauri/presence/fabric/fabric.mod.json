@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "hikyou_presence",
+  "version": "1.0.0",
+  "environment": "server",
+  "entrypoints": { "server": ["io.hikyou.FabricPresence"] },
+  "depends": {
+    "minecraft": "26.3",
+    "fabric-lifecycle-events-v1": "*",
+    "java": ">=25"
+  }
+}

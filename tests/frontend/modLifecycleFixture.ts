@@ -1,5 +1,5 @@
-import type { DecisionView, ModChoice, ModChoiceRow, ModDecisionAction, ModLifecycleTarget, ModSnapshot } from "../../src/modLifecycle";
-import type { IdentifiedModFile, ModRequirement, RequestedState } from "../../src/modRequests";
+import type { DecisionView, ModChoice, ModChoiceRow, ModDecisionAction, ModLifecycleTarget, ModSnapshot } from "../../src/features/mods/model/modLifecycle";
+import type { IdentifiedModFile, ModRequirement, RequestedState } from "../../src/features/mods/model/modRequests";
 
 type FixtureFile = IdentifiedModFile & { objectId?: string };
 type Options = {

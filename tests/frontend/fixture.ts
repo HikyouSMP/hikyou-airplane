@@ -2,13 +2,19 @@
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { emit, listen } from "@tauri-apps/api/event";
 import type { LauncherSettings, ModEntry, ModRevision } from "../../src/types";
-import type { JavaInventory } from "../../src/javaRuntimes";
-import type { IdentifiedModFile, ModRequirement, RequestedState } from "../../src/modRequests";
-import type { DecisionView, ModChoice, ModDecisionAction } from "../../src/modLifecycle";
+import type { JavaInventory } from "../../src/features/java/javaRuntimes";
+import type { IdentifiedModFile, ModRequirement, RequestedState } from "../../src/features/mods/model/modRequests";
+import type { DecisionView, ModChoice, ModDecisionAction } from "../../src/features/mods/model/modLifecycle";
 import { createModLifecycleFixture } from "./modLifecycleFixture";
 import { manifest, profiles, settings as initialSettings } from "./data";
 
 const label = "main";
+const heldStartup = new URL(location.href).searchParams.get("smoke_startup");
+let releaseStartup: (() => void) | null = null;
+function waitForStartupReply<T>(command: string, reply: () => T): T | Promise<T> {
+  if (heldStartup !== command) return reply();
+  return new Promise<void>((resolve) => { releaseStartup = resolve; }).then(reply);
+}
 let settings = structuredClone(initialSettings);
 if (new URL(location.href).searchParams.has("smoke_debug")) {
   settings.advanced.enabled = true;
@@ -142,8 +148,10 @@ mockIPC((command, payload) => {
       body: "Resolution limit: search states/projects\nResolution stopped at a safety limit; no partial solution accepted.\nLauncher: fixture\nOS: fixture\nTarget Minecraft version: not captured",
     };
     case "open_launch_error_report": throw new Error("launch_report_open_failed");
-    case "get_settings": return structuredClone(settings);
+    case "get_settings": return waitForStartupReply(command, () => structuredClone(settings));
     case "save_settings": settings = cloneWire(args.settings as LauncherSettings); return null;
+    case "list_groups":
+    case "list_hosted_servers": return [];
     case "list_profiles": return structuredClone(fixtureProfiles);
     case "delete_profile": {
       const index = fixtureProfiles.findIndex(profile => profile.id === args.id);
@@ -162,9 +170,8 @@ mockIPC((command, payload) => {
     case "get_version_manifest":
     case "refresh_version_manifest": return structuredClone(manifest);
     case "get_plus_play_setup": return {profileId:String(args.profileId),revision:'fixture-setup',required:false,rows:[],warnings:[]};
-    case "get_saved_auth": throw new Error("No saved account in the isolated smoke fixture");
+    case "get_saved_auth": return waitForStartupReply(command, () => null);
     case "get_default_shortcut": return "Alt+E";
-    case "detect_gpu_vendor": return "unknown";
     case "get_smart_profile_statuses":
     case "get_launch_metric_history": return [];
     case "get_secure_storage_diagnostics": return {
@@ -324,6 +331,7 @@ mockIPC((command, payload) => {
 
 Object.defineProperty(window, "__HIKYOU_SMOKE__", { value: {
   label, calls, unexpected,
+  releaseStartup: () => releaseStartup?.(),
   snapshot: () => ({ label, calls: cloneWire(calls), unexpected: [...unexpected], settings: cloneWire(settings), pinned,
     modRequests: modRequests(historyProfile), modFiles: modFiles(), modSnapshot: lifecycle.snapshot(), modDecisions: lifecycle.decisions(null),
     modReadHeld: releaseModRead !== null, decisionReadHeld: releaseDecisionRead !== null }),

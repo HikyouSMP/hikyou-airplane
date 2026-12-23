@@ -24,7 +24,7 @@ mod linux_aes {
 
     fn derive_key() -> Result<Zeroizing<[u8; 32]>, String> {
         let id = machine_id()?;
-        let hk = Hkdf::<Sha256>::new(Some(b"hikyou-launcher-linux-v1"), id.as_bytes());
+        let hk = Hkdf::<Sha256>::new(Some(b"hikyou-airplane-linux-v1"), id.as_bytes());
         let mut key = Zeroizing::new([0u8; 32]);
         hk.expand(b"aes-256-gcm-key", &mut *key)
             .map_err(|e| format!("HKDF expand failed: {}", e))?;
@@ -32,12 +32,12 @@ mod linux_aes {
     }
 
     pub fn encrypt(plaintext: &[u8]) -> Result<Vec<u8>, String> {
-        use rand::RngCore;
+        use rand::Rng;
         let key_bytes = derive_key()?;
         let cipher = Aes256Gcm::new_from_slice(&*key_bytes)
             .map_err(|_| "AES key initialization failed".to_string())?;
         let mut nonce_bytes = [0u8; 12];
-        rand::thread_rng().fill_bytes(&mut nonce_bytes);
+        rand::rng().fill_bytes(&mut nonce_bytes);
         let nonce = Nonce::from(nonce_bytes);
         let ct = cipher
             .encrypt(&nonce, plaintext)

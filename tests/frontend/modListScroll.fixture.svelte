@@ -1,7 +1,7 @@
 <script lang="ts">
   import { mockIPC } from "@tauri-apps/api/mocks";
-  import ModListView from "../../src/components/ModListView.svelte";
-  import type { TemplateEntry } from "../../src/modTemplate";
+  import ModListView from "../../src/features/mods/ModListView.svelte";
+  import type { TemplateEntry } from "../../src/features/mods/model/modTemplate";
 
   const icon = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aC1sAAAAASUVORK5CYII=";
   const calls: string[] = [];

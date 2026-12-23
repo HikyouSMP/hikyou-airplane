@@ -63,22 +63,28 @@ impl<T: RuntimeType + Send + 'static> Pending<T> {
         timeout: Duration,
     ) -> Result<T, String> {
         let (sender, receiver) = oneshot::channel();
-        let mut sender = Some(sender);
+        let sender = std::sync::Mutex::new(Some(sender));
         win(
             "completion_handler",
-            self.0.SetCompleted(&AsyncOperationCompletedHandler::new(
-                move |operation: Option<&IAsyncOperation<T>>, _| {
-                    if let Some(sender) = sender.take() {
-                        let result = operation
-                            .ok_or_else(|| {
-                                "Windows authentication operation disappeared.".to_string()
-                            })
-                            .and_then(|operation| win("completion", operation.GetResults()));
-                        let _ = sender.send(result);
-                    }
-                    Ok(())
-                },
-            )),
+            self.0
+                .SetCompleted(&AsyncOperationCompletedHandler::<T>::new(
+                    move |operation, _| {
+                        if let Some(sender) = sender
+                            .lock()
+                            .map_err(|_| windows::Win32::Foundation::E_FAIL)?
+                            .take()
+                        {
+                            let result = operation
+                                .as_ref()
+                                .ok_or_else(|| {
+                                    "Windows authentication operation disappeared.".to_string()
+                                })
+                                .and_then(|operation| win("completion", operation.GetResults()));
+                            let _ = sender.send(result);
+                        }
+                        Ok(())
+                    },
+                )),
         )?;
         tokio::select! {
             biased;
@@ -113,13 +119,18 @@ impl PendingAction {
         timeout: Duration,
     ) -> Result<(), String> {
         let (sender, receiver) = oneshot::channel();
-        let mut sender = Some(sender);
+        let sender = std::sync::Mutex::new(Some(sender));
         win(
             "action_completion",
             self.0
                 .SetCompleted(&AsyncActionCompletedHandler::new(move |operation, _| {
-                    if let Some(sender) = sender.take() {
+                    if let Some(sender) = sender
+                        .lock()
+                        .map_err(|_| windows::Win32::Foundation::E_FAIL)?
+                        .take()
+                    {
                         let result = operation
+                            .as_ref()
                             .ok_or_else(|| "Windows authentication action disappeared.".to_string())
                             .and_then(|operation| win("action_result", operation.GetResults()));
                         let _ = sender.send(result);

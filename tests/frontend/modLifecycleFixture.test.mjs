@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import ts from "typescript";
+import { transformWithOxc } from "vite";
 import { runFrontendSmoke } from "./smoke.mjs";
 
 const source = await readFile(new URL("./modLifecycleFixture.ts", import.meta.url), "utf8");
-const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ESNext } }).outputText;
+const compiled = (await transformWithOxc(source, "fixture.ts")).code;
 const { createModLifecycleFixture } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString("base64")}`);
 function fixture() {
   let state = { intent: { schema: 1, profileId: "synthetic", requirements: [], excludedProjects: ["global-sodium"] }, activeRevisionId: "ready", pending: false, preparation: null };

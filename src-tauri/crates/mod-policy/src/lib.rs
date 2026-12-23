@@ -367,5 +367,5 @@ fn valid_digest(value: &str) -> bool {
 
 fn digest(value: &impl Serialize) -> Result<String, PolicyError> {
     let bytes = serde_json::to_vec(value).map_err(|_| PolicyError::Encoding)?;
-    Ok(format!("{:x}", Sha256::digest(bytes)))
+    Ok(hex::encode(Sha256::digest(bytes)))
 }

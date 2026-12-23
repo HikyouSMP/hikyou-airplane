@@ -5,16 +5,16 @@ import { resolve, join } from "node:path";
 const root = resolve(import.meta.dirname, "..");
 const read = path => readFileSync(join(root, path), "utf8");
 
-test("canonical bundle identity preserves the existing installer family", () => {
+test("Airplane uses its dedicated bundle, signing and installer identities", () => {
   const config = JSON.parse(read("src-tauri/tauri.conf.json"));
-  expect(config.identifier).toBe("io.github.hikyousmp.hikyou-launcher");
-  expect(config.productName).toBe("Hikyou Launcher");
-  expect(config.bundle.windows.wix.upgradeCode).toBe("72d4dea6-df92-56f0-bea9-784697c2e0e3");
+  expect(config.identifier).toBe("io.github.hikyousmp.hikyou-airplane");
+  expect(config.productName).toBe("Hikyou Airplane");
+  expect(config.bundle.windows.wix.upgradeCode).toBe("ca9fc195-6d18-4447-b746-112c84aa9dc7");
   expect(read("README.md")).toContain(config.identifier);
   expect(read("docs/runtime-boundaries.md")).toContain(config.identifier);
   const macos = read("src-tauri/src/auth/crypto/macos.rs");
-  expect(macos).toContain('LEGACY_KEYCHAIN_ACCESS_GROUP');
-  expect(macos).toContain('"io.github.hikyou-smp.hikyou-launcher"');
+  expect(macos).toContain('AIRPLANE_KEYCHAIN_ACCESS_GROUP');
+  expect(macos).toContain('"io.github.hikyousmp.hikyou-airplane"');
 });
 
 test("public Markdown uses the current GitHub organization", () => {

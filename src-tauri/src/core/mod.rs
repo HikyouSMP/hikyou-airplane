@@ -1,62 +1,35 @@
-//! ランチャーコアモジュール
-//! パス解決、ゲーム起動ロジックを含む。
+//! Core entry points. Feature modules own behavior; the facade preserves caller paths.
 
-mod archive;
-pub mod assets;
-pub(crate) mod atomic_file;
-pub mod cache;
-mod crash_diagnosis;
-mod crash_messages;
-pub mod crash_parser;
-mod crash_rule_db;
-mod crash_rules;
-pub mod datapacks;
-pub mod downloader;
-pub mod fabric;
-pub mod forge;
-mod game_process;
-pub mod icon_cache;
+pub(crate) mod api_cache;
+pub mod crash;
+pub mod hosted_server;
 pub mod java;
-mod java_archive;
-mod java_catalog;
-mod java_inventory;
-pub mod java_selection;
-mod java_updates;
-mod java_usage;
-mod jvm_policy;
-mod jvm_probe;
-pub mod launch_report;
 pub mod launcher;
-mod launcher_args;
-mod launcher_files;
-pub mod launcher_state;
-mod managed_fs;
-pub mod manifest;
-pub mod mod_catalog;
-mod mod_files;
-pub mod mod_health;
-mod mod_installer;
-pub mod mod_intent;
-mod mod_metadata;
-pub mod mod_recommendations;
-pub mod mod_repository;
-pub mod mod_runtime;
-pub mod mod_sources;
-pub mod mod_template;
-pub mod modpacks;
-mod modrinth_provider;
+pub mod loaders;
+pub mod main_client;
 pub mod mods;
-mod native_cache;
-pub mod neoforge;
-pub mod paths;
-pub mod profile;
-pub mod profile_content;
-pub mod profile_creation;
-pub mod profile_lifecycle;
-pub mod quilt;
-pub mod running_processes;
-pub mod servers;
-pub(crate) mod settings_store;
 #[cfg(test)]
 mod test_support;
-pub mod worlds;
+
+mod storage;
+pub(crate) use storage::{account_directory, atomic_file, settings_store};
+use storage::{archive, managed_fs};
+pub use storage::{cache, launcher_state, paths};
+
+mod minecraft;
+use minecraft::manifest_artifact;
+pub use minecraft::{assets, datapacks, downloader, manifest, servers, worlds};
+
+mod profiles;
+pub use profiles::{profile, profile_content, profile_creation, profile_lifecycle};
+
+mod social;
+pub use social::{groups, invite};
+
+mod media;
+use media::skin_head;
+pub use media::{icon_cache, player_faces};
+
+mod execution;
+use execution::{jvm_policy, jvm_probe, native_cache};
+pub use execution::{launch_report, running_processes};

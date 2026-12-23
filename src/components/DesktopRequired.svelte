@@ -5,7 +5,7 @@
 
 <main class="flex h-screen items-center justify-center bg-app-bg p-6 text-t1" role="status">
   <div class="max-w-sm">
-    <h1 class="mb-2 text-lg font-medium">Hikyou Launcher</h1>
+    <h1 class="mb-2 text-lg font-medium">Hikyou Airplane</h1>
     <p class="text-sm text-t2">{t("common.desktop_required")}</p>
   </div>
 </main>

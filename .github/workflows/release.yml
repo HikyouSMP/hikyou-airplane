@@ -97,7 +97,7 @@ jobs:
           HIKYOU_MSA_CLIENT_ID: ${{ secrets.HIKYOU_MSA_CLIENT_ID }}
         with:
           tagName: ${{ inputs.tag || github.ref_name }}
-          releaseName: "Hikyou Launcher ${{ inputs.tag || github.ref_name }}"
+          releaseName: "Hikyou Airplane ${{ inputs.tag || github.ref_name }}"
           releaseBody: |
             Download the installer for your platform below.
           releaseDraft: false

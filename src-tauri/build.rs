@@ -16,13 +16,6 @@ const POLICY: &[(&str, &[&str])] = application_commands!(command_policy);
 const COMMANDS: &[&str] = application_commands!(command_names);
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
-        // Integration harnesses do not inherit the app's resource. The lib
-        // unit-test harness links Tauri's resource explicitly in lib.rs.
-        println!("cargo:rustc-link-arg-tests=/MANIFEST:EMBED");
-        println!("cargo:rustc-link-arg-tests=/MANIFESTINPUT:common-controls.manifest");
-        println!("cargo:rerun-if-changed=common-controls.manifest");
-    }
     println!("cargo:rerun-if-changed=app_commands.rs");
     let mut permissions = String::new();
     for role in ["main", "game_log"] {
@@ -47,13 +40,5 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         tauri_build::Attributes::new()
             .app_manifest(tauri_build::AppManifest::new().commands(COMMANDS)),
     )?;
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
-        // Tauri links this resource to application binaries. Unit-test
-        // harnesses explicitly link the same resource from lib.rs instead.
-        println!(
-            "cargo:rustc-link-search=native={}",
-            std::env::var("OUT_DIR")?
-        );
-    }
     Ok(())
 }

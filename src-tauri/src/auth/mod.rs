@@ -14,6 +14,7 @@ pub(crate) mod windows_wam;
 
 // 公開API
 pub use storage::{PublicAuth, StoredAuth, load_auth};
+pub(crate) use storage::{load_optional_auth, session_metadata};
 
 pub(crate) fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
     if window.label() == "main"
@@ -51,7 +52,7 @@ pub const REDIRECT_URI: &str = "http://localhost:8089/callback";
 pub fn configured_client_id() -> Result<&'static str, String> {
     if CLIENT_ID.is_empty() {
         Err(
-            "Microsoft authentication is not configured in this build. Set HIKYOU_MSA_CLIENT_ID to an approved public-client registration when building Hikyou Launcher."
+            "Microsoft authentication is not configured in this build. Set HIKYOU_MSA_CLIENT_ID to an approved public-client registration when building Hikyou Airplane."
                 .to_string(),
         )
     } else {

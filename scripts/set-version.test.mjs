@@ -30,11 +30,11 @@ function runVersion(root, config) {
 
 test("version command preserves the installer identity regardless of WiX field order", () => {
   for (const wix of [
-    { upgradeCode: "72d4dea6-df92-56f0-bea9-784697c2e0e3", language: "ja-JP", version: "26.0.65535.30007" },
-    { version: "26.0.65535.30007", upgradeCode: "72d4dea6-df92-56f0-bea9-784697c2e0e3", language: "ja-JP" },
+    { upgradeCode: "ca9fc195-6d18-4447-b746-112c84aa9dc7", language: "ja-JP", version: "26.0.65535.30007" },
+    { version: "26.0.65535.30007", upgradeCode: "ca9fc195-6d18-4447-b746-112c84aa9dc7", language: "ja-JP" },
   ]) {
     workspace(root => {
-      const config = { identifier: "io.github.hikyousmp.hikyou-launcher", version: "../package.json", bundle: { windows: { wix } } };
+      const config = { identifier: "io.github.hikyousmp.hikyou-airplane", version: "../package.json", bundle: { windows: { wix } } };
       const result = runVersion(root, config);
       expect(result.error).toBeUndefined();
       expect(result.status).toBe(0);

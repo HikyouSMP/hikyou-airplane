@@ -113,6 +113,11 @@ test("child runner preserves failures and terminates its owned process on cancel
 
 test("real managed Vite works with 1420 occupied and releases its actual port", async () => {
   const occupied = createServer((socket) => socket.destroy());
+  const cacheDir = mkdtempSync(join(tmpdir(), "hikyou-dev-cache-"));
+  const loadColdVite = async () => {
+    const { createServer } = await import("vite");
+    return { createServer: (config) => createServer({ ...config, cacheDir }) };
+  };
   try {
     await new Promise((resolve, reject) => {
       occupied.once("error", (error) => error.code === "EADDRINUSE" ? resolve() : reject(error));
@@ -123,7 +128,7 @@ test("real managed Vite works with 1420 occupied and releases its actual port", 
       const status = await runDev(["tauri.js", "dev"], {}, new AbortController().signal, async (_, args) => {
         url = JSON.parse(args.at(-1)).build.devUrl;
         expect(new URL(url).port).not.toBe("1420");
-        for (const path of ["/", "/@vite/client", "/src/main.ts"]) {
+        for (const path of ["/", "/@vite/client", "/src/main.ts", "/src/App.svelte"]) {
           // A cold dependency prebundle can outlast ordinary HTTP requests.
           const response = await fetch(url + path, { signal: AbortSignal.timeout(90000) })
             .catch(error => { throw new Error(`Dev server failed to serve ${path}`, { cause: error }); });
@@ -131,7 +136,7 @@ test("real managed Vite works with 1420 occupied and releases its actual port", 
           await response.text();
         }
         return 0;
-      });
+      }, loadColdVite);
       expect(status).toBe(0);
       // Close must release the exact listener, not merely terminate a launcher shell.
       const probe = createServer();
@@ -143,5 +148,6 @@ test("real managed Vite works with 1420 occupied and releases its actual port", 
     }
   } finally {
     if (occupied.listening) await new Promise((resolve) => occupied.close(resolve));
+    rmSync(cacheDir, { recursive: true });
   }
 }, 240000);

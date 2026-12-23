@@ -34,7 +34,7 @@ export async function runTauri(args, { run = runChild, dev = runDev, acquire = a
       const profile = args.includes("--debug") || args.includes("-d") ? "debug" : "release";
       const output = resolve(process.env.CARGO_TARGET_DIR || resolve(projectRoot, "src-tauri/target"));
       const binary = resolve(output, ...(target ? [target] : []), profile,
-        process.platform === "win32" ? "hikyou-launcher.exe" : "hikyou-launcher");
+        process.platform === "win32" ? "hikyou-airplane.exe" : "hikyou-airplane");
       if (!existsSync(binary)) throw new Error("Cannot verify the built application path.");
       assertPrivateArtifact(binary);
       console.log("Application build-path privacy check passed.");

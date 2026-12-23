@@ -8,7 +8,8 @@
 //! │ AES 鍵は使用直後に Zeroizing<> で自動ゼロ化。                          │
 //! └──────────────────────────────────────────────────────────────────────────┘
 //!
-//! ファイル形式:
+//! New files: HDT3 followed by the following TPM envelope protected with
+//! current-user DPAPI. Bare HTPM remains readable for existing accounts.
 //!   [4B]    マジック b"HTPM"
 //!   [4B LE] RSA-OAEP ラップ済み AES 鍵の長さ (N)
 //!   [N B]   RSA-OAEP(SHA-256) でラップされた AES-256 鍵
@@ -21,11 +22,10 @@ use super::{
 };
 use aes_gcm::{
     Aes256Gcm, Nonce,
-    aead::{Aead, AeadCore, KeyInit, OsRng},
+    aead::{Aead, KeyInit},
 };
-use rand::RngCore;
+use rand::TryRng;
 use std::ptr;
-use windows::Win32::Foundation::BOOL;
 use windows::Win32::Security::Cryptography::{
     BCRYPT_OAEP_PADDING_INFO, CERT_KEY_SPEC, NCRYPT_ALLOW_ARCHIVING_FLAG, NCRYPT_ALLOW_EXPORT_FLAG,
     NCRYPT_ALLOW_PLAINTEXT_ARCHIVING_FLAG, NCRYPT_ALLOW_PLAINTEXT_EXPORT_FLAG,
@@ -44,6 +44,7 @@ use windows::Win32::Security::{
 use windows::Win32::Security::{
     DACL_SECURITY_INFORMATION, OBJECT_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION,
 };
+use windows::core::BOOL;
 use windows::core::PCWSTR;
 use zeroize::Zeroizing;
 
@@ -51,7 +52,7 @@ use zeroize::Zeroizing;
 
 const TPM_PROVIDER: PCWSTR = windows::core::w!("Microsoft Platform Crypto Provider");
 const PROP_LENGTH: PCWSTR = windows::core::w!("Length");
-const KEY_NAME: PCWSTR = windows::core::w!("hikyou-launcher-token-key");
+const KEY_NAME: PCWSTR = windows::core::w!("hikyou-airplane-token-key");
 const ALG_RSA: PCWSTR = windows::core::w!("RSA");
 const HASH_SHA256: PCWSTR = windows::core::w!("SHA256");
 
@@ -99,13 +100,15 @@ fn open_provider() -> Result<ProvHandle, String> {
     }
 }
 
-fn get_or_create_key(prov: &ProvHandle) -> Result<KeyHandle, String> {
+fn open_key(prov: &ProvHandle, initialize: bool) -> Result<KeyHandle, String> {
     unsafe {
         let mut key = NCRYPT_KEY_HANDLE::default();
 
         // 既存の鍵を開く（CERT_KEY_SPEC(0) = AT_NONE, UI なし）
-        if NCryptOpenKey(prov.0, &mut key, KEY_NAME, CERT_KEY_SPEC(0u32), SILENT).is_ok() {
-            return Ok(KeyHandle(key));
+        match NCryptOpenKey(prov.0, &mut key, KEY_NAME, CERT_KEY_SPEC(0u32), SILENT) {
+            Ok(()) => return Ok(KeyHandle(key)),
+            Err(e) if initialize && e.code() == windows::Win32::Foundation::NTE_BAD_KEYSET => {}
+            Err(e) => return Err(format!("TPM key open failed: {}", e.code())),
         }
 
         // 新規作成（CERT_KEY_SPEC(0) = AT_NONE, dwFlags = 0）
@@ -392,6 +395,7 @@ fn collect_diagnostics(prov: &ProvHandle, key: &KeyHandle) -> SecureStorageDiagn
     };
 
     SecureStorageDiagnostics {
+        session_only: true,
         backend: "Windows Platform Crypto Provider (RSA-2048-OAEP + AES-256-GCM)".to_string(),
         measured_at_unix_ms: now_unix_ms(),
         provider: Some("Microsoft Platform Crypto Provider".to_string()),
@@ -505,43 +509,80 @@ impl TpmStorage {
     /// TPM プロバイダが利用可能か確認し、鍵を初期化する。
     pub fn new() -> Result<Self, String> {
         let prov = open_provider()?;
-        let key = get_or_create_key(&prov)?;
+        let key = open_key(&prov, true)?;
         let diagnostics = collect_diagnostics(&prov, &key);
+        let probe = b"Hikyou storage readiness";
+        let protected = super::dpapi::dpapi_protect(probe)?;
+        if super::dpapi::dpapi_unprotect(&protected)?.as_slice() != probe {
+            return Err("DPAPI verification failed".into());
+        }
         Ok(TpmStorage { diagnostics })
     }
 }
 
 impl SecureStorage for TpmStorage {
+    fn permits_persistence(&self) -> bool {
+        self.diagnostics.hardware_backing.status == "verified"
+            && self.diagnostics.export_policy.status == "verified"
+            && self.diagnostics.key_scope.status == "verified"
+    }
+
     /// AES-256-GCM でデータを暗号化し、AES 鍵を TPM RSA 鍵でラップする。
     fn encrypt(&self, _label: &str, plaintext: &[u8]) -> Result<Vec<u8>, String> {
+        if !self.permits_persistence() {
+            return Err("TPM storage protection is unverified".into());
+        }
         let prov = open_provider()?;
-        let key = get_or_create_key(&prov)?;
+        let key = open_key(&prov, false)?;
+        let current = TpmStorage {
+            diagnostics: collect_diagnostics(&prov, &key),
+        };
+        if !current.permits_persistence() {
+            return Err("TPM protection changed; previous credential retained".into());
+        }
 
         // 鍵は最初からゼロ化対象のバッファへ生成する。非ゼロ化の一時コピーは作らない。
         let mut aes_key = Zeroizing::new([0u8; 32]);
-        OsRng.fill_bytes(&mut *aes_key);
+        rand::rngs::SysRng
+            .try_fill_bytes(&mut *aes_key)
+            .map_err(|_| "OS random source unavailable")?;
 
         let cipher = Aes256Gcm::new_from_slice(&*aes_key)
             .map_err(|_| "AES key initialization failed".to_string())?;
-        let nonce = Aes256Gcm::generate_nonce(&mut OsRng);
+        let mut nonce = Nonce::default();
+        rand::rngs::SysRng
+            .try_fill_bytes(&mut nonce)
+            .map_err(|_| "OS random source unavailable")?;
         let ciphertext = cipher
             .encrypt(&nonce, plaintext)
             .map_err(|_| "AES-GCM encryption failed".to_string())?;
 
         // AES 鍵を TPM RSA 鍵でラップ（aes_key は終了後 Zeroizing でゼロ化）
-        let wrapped_key = tpm_rsa_encrypt(key.0, &*aes_key)?;
+        let wrapped_key = Zeroizing::new(tpm_rsa_encrypt(key.0, &*aes_key)?);
 
-        let mut out = Vec::with_capacity(4 + 4 + wrapped_key.len() + 12 + ciphertext.len());
+        let mut out = Zeroizing::new(Vec::with_capacity(
+            4 + 4 + wrapped_key.len() + 12 + ciphertext.len(),
+        ));
         out.extend_from_slice(b"HTPM");
         out.extend_from_slice(&(wrapped_key.len() as u32).to_le_bytes());
         out.extend_from_slice(&wrapped_key);
         // as_slice() の代わりに Deref を使用
         out.extend_from_slice(&nonce[..]);
         out.extend_from_slice(&ciphertext);
-        Ok(out)
+        let protected = super::dpapi::dpapi_protect(&out)?;
+        let mut envelope = b"HDT3".to_vec();
+        envelope.extend_from_slice(&protected);
+        Ok(envelope)
     }
 
     fn decrypt(&self, _label: &str, data: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
+        let unwrapped;
+        let data = if let Some(protected) = data.strip_prefix(b"HDT3") {
+            unwrapped = super::dpapi::dpapi_unprotect(protected)?;
+            &unwrapped[..]
+        } else {
+            data
+        };
         if data.len() < 8 || &data[..4] != b"HTPM" {
             return Err("invalid TPM file format".to_string());
         }
@@ -550,7 +591,7 @@ impl SecureStorage for TpmStorage {
                 .try_into()
                 .map_err(|_| "TPM file is corrupted".to_string())?,
         ) as usize;
-        if data.len() < 8 + wrapped_len + 12 {
+        if wrapped_len != (RSA_KEY_BITS / 8) as usize || data.len() < 8 + wrapped_len + 12 + 16 {
             return Err("TPM auth file is corrupted".to_string());
         }
 
@@ -559,7 +600,7 @@ impl SecureStorage for TpmStorage {
         let encrypted = &data[8 + wrapped_len + 12..];
 
         let prov = open_provider()?;
-        let key = get_or_create_key(&prov)?;
+        let key = open_key(&prov, false)?;
 
         // AES 鍵を TPM で復号（Zeroizing で自動ゼロ化）
         let aes_key_bytes = tpm_rsa_decrypt(key.0, wrapped_key)?;
@@ -587,14 +628,61 @@ impl SecureStorage for TpmStorage {
             _ => "provider implementation unverified",
         };
         format!(
-            "Windows Platform Crypto Provider ({}, RSA-2048-OAEP + AES-256-GCM)",
+            "Windows Platform Crypto Provider ({}, RSA-2048-OAEP + AES-256-GCM; new writes also use DPAPI)",
             implementation
         )
     }
 
     fn diagnostics(&self) -> SecureStorageDiagnostics {
         let mut diagnostics = self.diagnostics.clone();
+        diagnostics.session_only = !self.permits_persistence();
         diagnostics.backend = self.backend_name();
         diagnostics
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn persistence_requires_every_key_guarantee() {
+        let mut diagnostics = SecureStorageDiagnostics::generic("test".into());
+        diagnostics.hardware_backing.status = "verified";
+        diagnostics.export_policy.status = "verified";
+        diagnostics.key_scope.status = "verified";
+        assert!(
+            TpmStorage {
+                diagnostics: diagnostics.clone()
+            }
+            .permits_persistence()
+        );
+        for field in ["hardware", "export", "scope"] {
+            let mut changed = diagnostics.clone();
+            match field {
+                "hardware" => changed.hardware_backing.status = "unavailable",
+                "export" => changed.export_policy.status = "warning",
+                _ => changed.key_scope.status = "unavailable",
+            }
+            assert!(
+                !TpmStorage {
+                    diagnostics: changed
+                }
+                .permits_persistence()
+            );
+        }
+    }
+
+    #[test]
+    fn user_protection_round_trip_and_tamper_rejection() -> Result<(), String> {
+        let sample = b"synthetic TPM envelope";
+        let mut protected = super::super::dpapi::dpapi_protect(sample)?;
+        assert_eq!(
+            super::super::dpapi::dpapi_unprotect(&protected)?.as_slice(),
+            sample
+        );
+        *protected.last_mut().ok_or("empty DPAPI output")? ^= 1;
+        assert!(super::super::dpapi::dpapi_unprotect(&protected).is_err());
+        Ok(())
     }
 }

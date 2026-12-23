@@ -25,6 +25,7 @@ impl SecurityMeasurement {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SecureStorageDiagnostics {
+    pub session_only: bool,
     pub backend: String,
     pub measured_at_unix_ms: u128,
     pub provider: Option<String>,
@@ -39,6 +40,7 @@ pub struct SecureStorageDiagnostics {
 impl SecureStorageDiagnostics {
     pub fn generic(backend: String) -> Self {
         Self {
+            session_only: true,
             backend,
             measured_at_unix_ms: now_unix_ms(),
             provider: None,

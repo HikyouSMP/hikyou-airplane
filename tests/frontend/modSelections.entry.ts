@@ -6,3 +6,4 @@ await i18n.changeLanguage('en');
 const target=document.getElementById('root');
 if(!target)throw new Error('Missing fixture root');
 mount(Fixture,{target});
+document.getElementById("boot")?.remove();

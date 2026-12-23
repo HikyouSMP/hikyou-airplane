@@ -1,15 +1,12 @@
 pub mod auth;
-pub mod cache;
-pub mod crash;
-pub mod java;
-pub mod launch;
-pub mod library;
-pub mod mod_history;
-pub mod mod_lifecycle;
-pub mod mod_templates;
-pub mod mods;
-pub mod profiles;
-pub mod reports;
-pub mod settings;
-pub mod system;
-pub mod versions;
+mod content;
+mod game;
+pub mod groups;
+mod management;
+
+// The single command registry and generated permissions share these module names.
+pub use content::{
+    history as mod_history, lifecycle as mod_lifecycle, mods, templates as mod_templates,
+};
+pub use game::{java, launch, library, profiles, versions};
+pub use management::{cache, crash, reports, settings, system};

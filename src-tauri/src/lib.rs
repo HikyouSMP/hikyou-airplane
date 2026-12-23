@@ -1,18 +1,14 @@
 use crate::core::paths::LauncherPaths;
 
-#[cfg(all(test, target_os = "windows", target_env = "msvc"))]
-#[link(name = "resource", kind = "static", modifiers = "-bundle")]
-unsafe extern "C" {}
-
-mod app_lifecycle;
-mod app_window;
 mod auth;
 mod commands;
 mod core;
+pub use core::hosted_server::fabric_plan::stage_mods as stage_fabric_mods;
+pub use core::hosted_server::register_copy;
+mod desktop;
 mod http;
 mod logger;
-mod shortcuts;
-mod startup;
+use desktop::{lifecycle, startup};
 
 include!("../app_commands.rs");
 
@@ -28,10 +24,16 @@ pub fn run() -> Result<(), String> {
     let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool =
         application_commands!(command_handler);
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            desktop::window::show(app)
+        }))
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(shortcuts::plugin())
-        .setup(app_lifecycle::setup)
-        .on_window_event(auth::on_window_event)
+        .setup(lifecycle::setup)
+        .on_window_event(|window, event| {
+            auth::on_window_event(window, event);
+            desktop::window::hide_on_close(window, event);
+        })
         .invoke_handler(move |invoke| {
             let ready = invoke
                 .message
@@ -46,6 +48,17 @@ pub fn run() -> Result<(), String> {
             }
             handler(invoke)
         })
-        .run(tauri::generate_context!())
-        .map_err(|error| logger::redact(format!("Application framework startup failed: {error}")))
+        .build(tauri::generate_context!())
+        .map_err(|error| logger::redact(format!("Application framework startup failed: {error}")))?
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                // Hosted servers are separate Java processes; ask them to save and stop.
+                let app = app.clone();
+                tauri::async_runtime::block_on(core::hosted_server::runtime::stop_all(
+                    &app,
+                    std::time::Duration::from_secs(20),
+                ));
+            }
+        });
+    Ok(())
 }

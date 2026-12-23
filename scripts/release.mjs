@@ -104,7 +104,7 @@ function publish() {
 
   run("git", ["push", "origin", "main"]);
   if (!localTagCommit) {
-    run("git", ["tag", "-a", tag, "-m", `Hikyou Launcher ${tag}`]);
+    run("git", ["tag", "-a", tag, "-m", `Hikyou Airplane ${tag}`]);
   }
   run("git", ["push", "origin", tag]);
   console.log(`Published ${tag}. GitHub Actions will build the tagged commit ${head.slice(0, 7)}.`);

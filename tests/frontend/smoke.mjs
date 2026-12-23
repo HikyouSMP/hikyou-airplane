@@ -52,10 +52,10 @@ async function mainKeyboard(page, capture) {
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ControlOrMeta+k");
-  await visible(page.locator(".pcp-modal"));
-  assert.equal(await page.locator(".pcp-title-input").inputValue(), "Orchard Fabric");
+  await visible(page.locator("dialog:has(input[type=text])"));
+  assert.equal(await page.locator("dialog input[type=text]").inputValue(), "Orchard Fabric");
   await page.keyboard.press("Escape");
-  await count(page.locator(".pcp-modal"), 0);
+  await count(page.locator("dialog:has(input[type=text])"), 0);
   await page.keyboard.press("Escape");
   await count(page.locator(".pi"), 3);
   await typeSearch(page, "latest");
@@ -114,12 +114,12 @@ async function mainKeyboard(page, capture) {
   await count(release, 0);
   await poll(() => page.evaluate(() => window.__HIKYOU_SMOKE__.snapshot().settings.game.versionChannel === "snapshot"), "suggestion click persists snapshot channel");
   await page.keyboard.press("ControlOrMeta+,");
-  await visible(page.locator(".settings-dropdown-wrap").first());
+  await visible(page.locator(".workspace"));
   await count(page.getByRole("switch", { name: en.nav.snapshot_channel, exact: true }), 0);
   await count(page.locator(".search-suggestion"), 0);
   await page.keyboard.press("Tab");
   assert.equal(await page.evaluate(() => window.__HIKYOU_SMOKE__.snapshot().settings.game.versionChannel), "snapshot", "settings Tab must not switch channel");
-  await page.getByTitle(en.common.back, { exact: true }).click();
+  await page.locator(".close-dialog").click();
   await mainSearch(page).focus();
   await page.keyboard.press("Tab");
   await count(snapshot, 0);
@@ -320,14 +320,15 @@ async function modpackAliases(page, capture) {
 
 async function settingsLocale(page, capture) {
   await page.keyboard.press("ControlOrMeta+,");
-  await visible(page.locator(".settings-dropdown-wrap").first());
-  const language = page.locator(".settings-dropdown-wrap .log-dropdown-trigger").filter({ hasText: "English" });
+  await visible(page.locator(".workspace"));
+  await page.locator(".workspace nav").getByText(en.settings.launcher_group,{exact:true}).click();
+  const language = page.locator(".workspace .picker").filter({hasText:"English"});
   await language.click();
-  await page.getByRole("button", { name: japanese, exact: true }).click();
+  await page.getByRole("menuitemradio", { name: japanese, exact: true }).click();
   await visible(page.getByText(ja.settings.language_label, { exact: true }).first());
   await poll(() => page.evaluate(() => window.__HIKYOU_SMOKE__.snapshot().settings.ui.locale === "ja"), "Japanese locale persisted to memory fixture");
   await capture("settings-ja");
-  await page.getByTitle(ja.common.back, { exact: true }).click();
+  await page.locator(".close-dialog").click();
   await visible(page.getByPlaceholder(ja.nav.search_placeholder, { exact: true }));
   await page.getByPlaceholder(ja.nav.search_placeholder, { exact: true }).fill("snapshot");
   await visible(page.getByRole("button", { name: `Tab ${ja.searchSuggestions.toSnapshots}`, exact: true }));
@@ -337,11 +338,12 @@ async function settingsLocale(page, capture) {
   await page.getByPlaceholder(ja.nav.search_placeholder, { exact: true }).fill("");
   await count(page.locator(".search-suggestion"), 0);
   await page.getByTitle(ja.common.settings, { exact: true }).click();
-  await page.locator(".settings-dropdown-wrap .log-dropdown-trigger").filter({ hasText: japanese }).click();
-  await page.getByRole("button", { name: "English", exact: true }).click();
+  await page.locator(".workspace nav").getByText(ja.settings.launcher_group,{exact:true}).click();
+  await page.locator(".workspace .picker").filter({hasText:japanese}).click();
+  await page.getByRole("menuitemradio", { name: "English", exact: true }).click();
   await visible(page.getByText(en.settings.language_label, { exact: true }).first());
   await poll(() => page.evaluate(() => window.__HIKYOU_SMOKE__.snapshot().settings.ui.locale === "en"), "English locale persisted to memory fixture");
-  await page.getByTitle(en.common.back, { exact: true }).click();
+  await page.locator(".close-dialog").click();
   await visible(mainSearch(page));
 }
 
@@ -373,11 +375,11 @@ async function profileLibrary(page, capture) {
   const row = page.locator(".pi").filter({ hasText: "Orchard Fabric" });
   await row.click({ button: "right" });
   await page.getByRole("menuitem", { name: en.profile.edit_settings, exact: true }).click();
-  await visible(page.locator(".pcp-modal"));
-  assert.equal(await page.locator(".pcp-title-input").inputValue(), "Orchard Fabric");
+  await visible(page.locator("dialog:has(input[type=text])"));
+  assert.equal(await page.locator("dialog input[type=text]").inputValue(), "Orchard Fabric");
   await capture("profile-inspector");
   await page.keyboard.press("Escape");
-  await count(page.locator(".pcp-modal"), 0);
+  await count(page.locator("dialog:has(input[type=text])"), 0);
   await row.click({ button: "right" });
   await page.getByRole("menuitem", { name: en.library.manage, exact: true }).click();
   const overview = page.locator(".profile-scope-overview");
@@ -446,10 +448,12 @@ async function modHistory(page, capture, smart = false) {
   await page.setViewportSize({ width: 750, height: 470 });
   assert.equal(await history.evaluate((element) => element.scrollWidth <= element.clientWidth), true, "history fits native window width");
   await capture("comparison");
-  const from = history.getByRole("combobox", { name: en.mod_history.from, exact: true });
-  await from.selectOption("2".repeat(64));
+  const from = history.locator("button.picker").first();
+  await from.click();
+  await page.getByRole("menuitemradio",{name:/^2{4}/}).click();
   await poll(async () => (await diff.innerText()).includes(`${en.mod_history.changed} (0)`), "same revision has no changes");
-  await from.selectOption("1".repeat(64));
+  await from.click();
+  await page.getByRole("menuitemradio",{name:/^1{4}/}).click();
   await poll(async () => (await diff.innerText()).includes(`${en.mod_history.changed} (1)`), "comparison changes direction explicitly");
   const restore = history.getByRole("button", { name: en.mod_history.restore, exact: true });
   await restore.click();
@@ -585,17 +589,19 @@ async function javaInventory(page, capture) {
   await page.setViewportSize({ width: 750, height: 470 });
   await inventory.getByText("Fixture network failure; previous runtime retained", { exact: true }).scrollIntoViewIfNeeded();
   await capture("java-update-status");
-  await page.getByTitle(en.common.back, { exact: true }).click();
+  await page.locator(".close-dialog").click();
   await page.getByTitle(en.common.settings, { exact: true }).click();
+  await page.locator(".workspace nav").getByText(en.settings.advanced_group,{exact:true}).click();
   const disableAdvanced = page.getByRole("button", { name: en.common.disable, exact: true });
   await disableAdvanced.scrollIntoViewIfNeeded();
-  assert.equal(await disableAdvanced.evaluate(node => getComputedStyle(node).color), "rgb(220, 217, 209)", "settings Disable retains the readable action palette");
+  assert.equal(await disableAdvanced.evaluate(node => getComputedStyle(node).color), "rgb(238, 242, 239)", "settings Disable retains the readable action palette");
   assert.equal(await disableAdvanced.evaluate(node => getComputedStyle(node).borderTopWidth), "0px", "Disable does not retain a one-off outlined style");
   await capture("advanced-disable-control");
-  await page.locator(".settings-dropdown-wrap .log-dropdown-trigger").filter({ hasText: "English" }).click();
-  await page.getByRole("button", { name: japanese, exact: true }).click();
+  await page.locator(".workspace nav").getByText(en.settings.launcher_group,{exact:true}).click();
+  await page.locator(".workspace .picker").filter({hasText:"English"}).click();
+  await page.getByRole("menuitemradio", { name: japanese, exact: true }).click();
   await visible(page.getByText(ja.settings.language_label, { exact: true }).first());
-  await page.getByTitle(ja.common.back, { exact: true }).click();
+  await page.locator(".close-dialog").click();
   await page.getByTitle(ja.nav.debug_title, { exact: true }).click();
   await visible(page.getByText(ja.debug.section_java_inventory, { exact: true }));
   await visible(page.getByTestId("java-inventory"));
@@ -605,6 +611,7 @@ async function javaInventory(page, capture) {
 
 async function javaSettings(page, capture) {
   await page.getByTitle(en.common.settings, { exact: true }).click();
+  await page.locator(".workspace nav").getByText("Java",{exact:true}).click();
   const settings = page.getByTestId("java-settings");
   await visible(settings);
   const checkUpdates = page.getByTestId("java-check-updates");
@@ -618,8 +625,13 @@ async function javaSettings(page, capture) {
   await visible(settings.getByRole("alert").filter({ hasText: "Fixture manual update failure" }));
   assert.equal(await checkUpdates.isEnabled(), true);
   await capture("manual-update-check");
-  assert.deepEqual(await settings.getByRole("textbox").evaluateAll((inputs) => [...new Set(inputs.map((input) => input.placeholder))]), [en.settings.java_path_placeholder]);
-  assert.deepEqual(await settings.getByRole("textbox").evaluateAll((inputs) => inputs.map((input) => input.value)), ["", "", "", ""], "automatic runtimes do not appear as pinned paths");
+  assert.equal(await settings.getByRole("textbox").count(),0,"automatic runtimes hide manual paths");
+  const customize = async major => {
+    const runtime=page.getByTestId("java-choice-"+major);
+    await runtime.locator(".picker").click();
+    await page.getByRole("menuitemradio",{name:en.settings.java_custom,exact:true}).click();
+    assert.equal(await runtime.getByRole("textbox").getAttribute("placeholder"),en.settings.java_path_placeholder);
+  };
   assert.ok((await settings.innerText()).includes("Azul Zulu"));
   assert.equal((await settings.innerText()).includes("Azul Systems, Inc."), false);
   const label = (key, major) => en.settings[key].replace("{{major}}", String(major));
@@ -627,7 +639,7 @@ async function javaSettings(page, capture) {
     return (window.__HIKYOU_SMOKE__.snapshot().settings.game.javaOverrides?.[major] ?? "") === path;
   }, { major, path }), `Java ${major} selection = ${path}`);
   const java21 = page.getByTestId("java-choice-21");
-  assert.equal(await java21.getByRole("button").count(), 1, "only the browse action remains");
+  await customize(21);
   await java21.getByRole("button", { name: label("java_browse", 21), exact: true }).click();
   await chosen(21, "/smoke/custom-21/bin/java");
   assert.ok((await java21.innerText()).includes("Fixture JRE"));
@@ -639,11 +651,13 @@ async function javaSettings(page, capture) {
   await path.fill("");
   await path.press("Tab");
   await chosen(21, "");
-  assert.equal(await path.inputValue(), "");
+  assert.equal(await path.count(),0);
+  await customize(8);
   await page.getByTestId("java-choice-8").getByRole("button", { name: label("java_browse", 8), exact: true }).click();
   await chosen(8, "");
   assert.equal(await page.getByTestId("java-choice-8").getByRole("textbox").inputValue(), "", "cancelled browse keeps Auto empty");
   const java25 = page.getByTestId("java-choice-25");
+  await customize(25);
   await java25.getByRole("textbox").fill("/smoke/typed-25/bin/java");
   await java25.getByRole("button", { name: label("java_browse", 25), exact: true }).click();
   await chosen(25, "/smoke/custom-25/bin/java");
@@ -653,6 +667,7 @@ async function javaSettings(page, capture) {
   assert.ok((await java25.innerText()).includes(en.settings.java_automatic));
   assert.ok((await java25.innerText()).includes("25.0.5+8-LTS"), "Auto exposes the manually updated version outside the input");
   const java17 = page.getByTestId("java-choice-17");
+  await customize(17);
   await java17.getByRole("textbox").fill("/smoke/custom-17/bin/java");
   await java17.getByRole("textbox").press("Tab");
   await chosen(17, "/smoke/custom-17/bin/java");
@@ -660,31 +675,36 @@ async function javaSettings(page, capture) {
   await settings.scrollIntoViewIfNeeded();
   assert.equal(await settings.evaluate((element) => element.scrollWidth <= element.clientWidth), true);
   await capture("java-selections");
-  await page.locator(".settings-dropdown-wrap .log-dropdown-trigger").filter({ hasText: "English" }).click();
-  await page.getByRole("button", { name: japanese, exact: true }).click();
+  await page.locator(".workspace nav").getByText(en.settings.launcher_group,{exact:true}).click();
+  await page.locator(".workspace .picker").filter({hasText:"English"}).click();
+  await page.getByRole("menuitemradio", { name: japanese, exact: true }).click();
+  await page.locator(".workspace nav").getByText("Java",{exact:true}).click();
   await visible(page.getByText(ja.settings.java_group, { exact: true }));
   await capture("java-selections-ja");
   await java17.getByRole("textbox").fill("/smoke/edited-17/bin/java");
-  await page.getByTitle(ja.common.back, { exact: true }).click();
+  await page.locator(".close-dialog").click();
   await chosen(17, "/smoke/edited-17/bin/java");
   await page.getByTitle(ja.common.settings, { exact: true }).click();
+  await page.locator(".workspace nav").getByText("Java",{exact:true}).click();
   assert.equal(await page.getByTestId("java-choice-17").getByRole("textbox").inputValue(), "/smoke/edited-17/bin/java", "blur saves even when leaving Settings");
 }
 
 async function javaSettingsLegacy(page, capture) {
   await page.getByTitle(en.common.settings, { exact: true }).click();
+  await page.locator(".workspace nav").getByText("Java",{exact:true}).click();
   const row = page.getByTestId("java-choice-21");
   await visible(row);
   assert.equal(await row.getByRole("textbox").inputValue(), "/smoke/legacy/bin/java");
   await row.getByRole("textbox").fill("");
   await row.getByRole("textbox").press("Tab");
   await poll(() => page.evaluate(() => window.__HIKYOU_SMOKE__.snapshot().settings.game.javaOverrides?.[21] === ""), "explicit Auto is persisted");
-  assert.equal(await row.getByRole("textbox").inputValue(), "");
+  assert.equal(await row.getByRole("textbox").count(),0);
   assert.ok((await row.innerText()).includes(en.settings.java_automatic));
   assert.equal(await page.getByTestId("java-choice-25").getByRole("textbox").inputValue(), "/smoke/legacy/bin/java", "restoring one major does not change others");
-  await page.getByTitle(en.common.back, { exact: true }).click();
+  await page.locator(".close-dialog").click();
   await page.getByTitle(en.common.settings, { exact: true }).click();
-  assert.equal(await page.getByTestId("java-choice-21").getByRole("textbox").inputValue(), "", "Auto survives reopening Settings despite the legacy fallback");
+  await page.locator(".workspace nav").getByText("Java",{exact:true}).click();
+  assert.equal(await page.getByTestId("java-choice-21").getByRole("textbox").count(), 0, "Auto survives reopening Settings despite the legacy fallback");
   await capture("java-legacy-auto");
 }
 
@@ -752,9 +772,27 @@ async function advancedUnlock(page, capture) {
   await count(progress, 0);
 }
 
+async function waitingAtStartup(page, stage, command) {
+  const frame = page.locator(".app-cold-start-frame");
+  await visible(frame);
+  assert.equal(await page.locator("#boot").count(), 0, "the application, not HTML, owns this wait");
+  await page.waitForFunction((key) => window.__HIKYOU_SMOKE__.calls.some(({ command }) => command === key), command);
+  assert.equal(await frame.getByRole("alert").count(), 0, "short waits do not show a warning");
+  await page.clock.fastForward(15_000);
+  await visible(frame.getByRole("alert").getByText(`(startup.${stage})`, { exact: true }));
+  assert.equal(await frame.getByRole("button").isEnabled(), true);
+  await page.evaluate(() => window.__HIKYOU_SMOKE__.releaseStartup());
+  await frame.waitFor({ state: "detached" });
+  await visible(page.locator("#servers-title"));
+  const calls = await page.evaluate(() => window.__HIKYOU_SMOKE__.calls);
+  assert.equal(calls.filter(({ command: key }) => key === command).length, 1, "waiting does not restart IPC");
+}
+
 export async function runFrontendSmoke({ chromium, url, outputDir, browserChannel, scenarioIds }) {
   const scenarios = [
       ["browser-runtime", browserRuntime, false],
+      ["startup-settings", (page) => waitingAtStartup(page, "settings", "get_settings")],
+      ["startup-account", (page) => waitingAtStartup(page, "account", "get_saved_auth")],
       ["main-keyboard", mainKeyboard],
       ["launch-report", launchReport],
       ["advanced-unlock", advancedUnlock],
@@ -800,6 +838,11 @@ export async function runFrontendSmoke({ chromium, url, outputDir, browserChanne
         page.on("requestfailed", (request) => result.requestFailures.push({ url: request.url(), error: request.failure()?.errorText }));
         const target = new URL(url);
         target.searchParams.set("locale", "en");
+        const startup = id === "startup-settings" || id === "startup-account";
+        if (startup) {
+          target.searchParams.set("smoke_startup", id === "startup-settings" ? "get_settings" : "get_saved_auth");
+          await page.clock.install();
+        }
         if (id === "java-inventory") target.searchParams.set("smoke_debug", "1");
         if (id === "java-settings-legacy") target.searchParams.set("smoke_legacy_java", "1");
         if (id === "mod-history-smart") target.searchParams.set("smoke_history_smart", "1");
@@ -810,7 +853,7 @@ export async function runFrontendSmoke({ chromium, url, outputDir, browserChanne
           await page.waitForFunction(() => Boolean(window.__HIKYOU_SMOKE__));
           assert.equal(await page.evaluate(() => window.__HIKYOU_SMOKE__.label), "main");
           assert.equal(await page.evaluate(() => window.__HIKYOU_SMOKE__.checkEvents()), true, "official Tauri event mocks must dispatch events");
-          await visible(mainSearch(page));
+          if (!startup) await visible(mainSearch(page));
         }
         await scenario(page, capture);
         await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));

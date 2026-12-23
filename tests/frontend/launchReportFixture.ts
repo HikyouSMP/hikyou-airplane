@@ -1,5 +1,5 @@
 import { mount, unmount } from "svelte";
-import GameErrorBanner from "../../src/components/GameErrorBanner.svelte";
+import GameErrorBanner from "../../src/features/launch/GameErrorBanner.svelte";
 
 // Loaded only by the isolated browser scenario, never by the application entry.
 export function mountLaunchError() {

@@ -1,0 +1,21 @@
+[
+  {"projectId":"P7dR8mSH","name":"Fabric API","iconUrl":"https://cdn.modrinth.com/data/P7dR8mSH/icon.png","loaders":["fabric"]},
+  {"projectId":"AANobbMI","name":"Sodium","iconUrl":"https://cdn.modrinth.com/data/AANobbMI/295862f4724dc3f78df3447ad6072b2dcd3ef0c9_96.webp","loaders":["fabric"]},
+  {"projectId":"YL57xq9U","name":"Iris Shaders","iconUrl":"https://cdn.modrinth.com/data/YL57xq9U/18d0e7f076d3d6ed5bedd472b853909aac5da202_96.webp","loaders":["fabric"]},
+  {"projectId":"NNAgCjsB","name":"Entity Culling","iconUrl":"https://cdn.modrinth.com/data/NNAgCjsB/7873452d6cede4daed12da3d7d8c193ab88b4fd6_96.webp","loaders":["fabric"]},
+  {"projectId":"9s6osm5g","name":"Cloth Config API","iconUrl":"https://cdn.modrinth.com/data/9s6osm5g/ed8a2316cbb6f4fc5f510e8e13a59a85cbbbff4d_96.webp","loaders":["fabric"]},
+  {"projectId":"uXXizFIs","name":"FerriteCore","iconUrl":"https://cdn.modrinth.com/data/uXXizFIs/222a126f26f8f9ae1eb339f3b767677f18bff31f_96.webp","loaders":["fabric"]},
+  {"projectId":"mOgUt4GM","name":"Mod Menu","iconUrl":"https://cdn.modrinth.com/data/mOgUt4GM/5a20ed1450a0e1e79a1fe04e61bb4e5878bf1d20.png","loaders":["fabric"]},
+  {"projectId":"gvQqBUqZ","name":"Lithium","iconUrl":"https://cdn.modrinth.com/data/gvQqBUqZ/bcc8686c13af0143adf4285d741256af824f70b7_96.webp","loaders":["fabric"]},
+  {"projectId":"5ZwdcRci","name":"ImmediatelyFast","iconUrl":"https://cdn.modrinth.com/data/5ZwdcRci/e57b6b451425692ac17ad322d5e14bea686a383a_96.webp","loaders":["fabric"]},
+  {"projectId":"Ha28R6CL","name":"Fabric Language Kotlin","iconUrl":"https://cdn.modrinth.com/data/Ha28R6CL/72c3d74aeb665e45aea93a945a01474cbce3b7da_96.webp","loaders":["fabric"]},
+  {"projectId":"PtjYWJkn","name":"Sodium Extra","iconUrl":"https://cdn.modrinth.com/data/PtjYWJkn/0df4fb22a11e1dcb5e83cb0aadd275b571aca7a9_96.webp","loaders":["fabric"]},
+  {"projectId":"Bh37bMuy","name":"Reese's Sodium Options","iconUrl":"https://cdn.modrinth.com/data/Bh37bMuy/icon.png","loaders":["fabric"]},
+  {"projectId":"51shyZVL","name":"More Culling","iconUrl":"https://cdn.modrinth.com/data/51shyZVL/c51b07193b56e952269ef50101d12aecba2b4747_96.webp","loaders":["fabric"]},
+  {"projectId":"LQ3K71Q1","name":"Dynamic FPS","iconUrl":"https://cdn.modrinth.com/data/LQ3K71Q1/5056368d0d87c1a9f3efead0cb48ab39a4ea87bf_96.webp","loaders":["fabric"]},
+  {"projectId":"fQEb0iXm","name":"Krypton","iconUrl":"https://cdn.modrinth.com/data/fQEb0iXm/3ea60899d060a9286e03b87bfa9e71d0cbe2dde7_96.webp","loaders":["fabric"]},
+  {"projectId":"QwxR6Gcd","name":"Debugify","iconUrl":"https://cdn.modrinth.com/data/QwxR6Gcd/d16ec025a7f2d9908248bb4d1477e3e624a2f17f_96.webp","loaders":["fabric"]},
+  {"projectId":"EIa1eiMm","name":"Sodium Shadowy Path Blocks","iconUrl":"https://cdn.modrinth.com/data/EIa1eiMm/7ea3bc26470ba1f45b1c980d5058b033a752396b_96.webp","loaders":["fabric"]},
+  {"projectId":"l6YH9Als","name":"Spark","iconUrl":"https://cdn.modrinth.com/data/l6YH9Als/61a777dd08a8447ac93e8b6372e6d27d48cd1e1a_96.webp","loaders":["fabric"]},
+  {"projectId":"rIC2XJV4","name":"ViaFabricPlus","iconUrl":"https://cdn.modrinth.com/data/rIC2XJV4/34c6c433ac1cbfc1401dbe749214641fce8f1ebf_96.webp","loaders":["fabric"]}
+]

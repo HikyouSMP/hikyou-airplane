@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Hikyou Launcher — 共通型定義
+// Hikyou Airplane — 共通型定義
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface StoredAuth {
@@ -29,7 +29,7 @@ export interface LoaderVersion {
 
 export type LoaderType = "vanilla" | "fabric" | "quilt" | "neoforge" | "forge";
 
-export type ActiveView = "main" | "settings" | "debug" | "mods" | "rec-mods" | "library";
+export type ActiveView = "settings" | "debug" | "mods" | "library" | "home";
 
 
 export type LoginState = "idle" | "waiting" | "success" | "error";
@@ -98,6 +98,8 @@ export interface DebugInfo {
     cache_hit: boolean;
   } | null;
   jvmArgs?: string[];
+  mojangLoggingConfig?: string | null;
+  freetypeLibraries?: string[];
   lastProfileId?: string;
   jvmFlagsOverride?: string | null;
   jvmTuningMode?: "smooth" | "performance_lab" | null;
@@ -124,6 +126,7 @@ export interface SecurityMeasurement {
 }
 
 export interface SecureStorageDiagnostics {
+  sessionOnly: boolean;
   backend: string;
   measuredAtUnixMs: number;
   provider: string | null;
@@ -232,21 +235,6 @@ export interface LauncherSettings {
   shortcut?: string;
 }
 
-export interface AutoMod {
-  project_id: string;
-  name: string;
-  description: string;
-  icon_url?: string | null;
-  enabled: boolean;
-  tags: string[];
-  /** empty = all loaders */
-  loaders: string[];
-  install_rank: number;
-  keep_priority: number;
-  min_mc_version?: string | null;
-  max_mc_version?: string | null;
-}
-
 export interface ModFile {
   project_id?: string | null;
   filename: string;
@@ -307,28 +295,8 @@ export interface ModSearchResult {
   slug: string;
 }
 
-export interface RecommendedMod {
-  project_id: string;
-  name: string;
-  description: string;
-  icon_url?: string;
-  /** "nvidia-only" | "beta" | "server-focus" */
-  tags: string[];
-  default_enabled: boolean;
-  install_rank: number;
-  keep_priority: number;
-  min_mc_version?: string | null;
-  max_mc_version?: string | null;
-}
-
-export interface ModpackVersionInfo {
-  id: string;
-  name: string;
-  version_number: string;
-  game_versions: string[];
-}
-
 export interface Profile {
+  mainRevision?: string;
   id: string;
   kind?: "normal" | "smart";
   name: string;

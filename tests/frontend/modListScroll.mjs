@@ -12,7 +12,7 @@ const imported = await import(pathToFileURL(require.resolve("playwright")).href)
 const { chromium } = imported.chromium ? imported : imported.default;
 console.log("Mod list: starting local server");
 const baseline = process.env.HIKYOU_SCROLL_BASELINE_REF;
-const original = resolve("src/components/ModListView.svelte");
+const original = resolve("src/features/mods/ModListView.svelte");
 const server = process.env.HIKYOU_TEST_URL ? null : await createServer({
   plugins: baseline ? [{ name: "baseline-mod-list", enforce: "pre", load(id) {
     if (resolve(id.split("?")[0]) === original) return execFileSync("git", ["show", `${baseline}:src/components/ModListView.svelte`], { encoding: "utf8" });
