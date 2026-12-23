@@ -1,6 +1,6 @@
-# Contributing to Hikyou Launcher
+# Contributing to Hikyou Airplane
 
-Thanks for taking a look at Hikyou Launcher. The project is early, so focused feedback and small fixes are especially valuable.
+Thanks for taking a look at Hikyou Airplane. The project is early, so focused feedback and small fixes are especially valuable.
 
 ## Good Places To Start
 
@@ -20,12 +20,12 @@ Prefer focused changes that preserve behavior and keep workflow ownership clear.
 
 1. Add tests before touching launch arguments, loader version JSON merging, Java runtime selection, or path safety.
 2. Keep `src/App.svelte` as a composition root. Put workflow state and event ownership in focused `.svelte.ts` modules.
-3. Keep command-window keyboard behavior under `src/hooks/navigation/`.
+3. Keep application routes and Escape precedence in `src/app/navigation/`.
 4. Keep provider API details behind provider modules. Modrinth-specific version
-   lookup and file selection belong in `src-tauri/src/core/modrinth_provider.rs`.
-5. Keep disk mutation for installed jars in `src-tauri/src/core/mod_installer.rs`.
-   Resolver code produces a plan; `mod_repository` owns immutable artifacts and
-   revisions, while `mod_runtime` orders desired-state edits, preparation and
+   lookup and file selection belong in `src-tauri/src/core/mods/providers/modrinth.rs`.
+5. Keep disk mutation for installed jars in `src-tauri/src/core/mods/artifacts/installer.rs`.
+   Resolver code produces a plan; `mods/repository` owns immutable artifacts and
+   revisions, while `mods/runtime` orders desired-state edits, preparation and
    recoverable publication. Do not mutate a live configuration from the UI.
 6. Keep crash parsing facts, rule data, matching, user-facing messages, and
    diagnosis output separated.
@@ -39,7 +39,7 @@ documented in the [principle audit](docs/principle-audit.md), not a permitted pa
 
 These are small enough to become `good first issue` tickets:
 
-- Add tests for `src/utils/intent.ts` version and loader parsing
+- Add tests for profile creation, loader selection and retry after cancellation
 - Add tests for profile sorting by `lastLaunchedAt`
 - Extract one small repeated UI pattern without changing behavior
 - Add a crash log fixture and expected parsed result
@@ -103,6 +103,13 @@ uses the system CA bundle with webpki. Review TLS defaults, active target featur
 and certificate updates when adding networking libraries. Do not bypass failed
 certificate verification or fall back to bundled roots.
 
+Run `cargo test --manifest-path src-tauri/Cargo.toml --locked --lib http::tests`
+for offline checks of the hybrid ClientHello preference, key agreement and
+trust policy. With public network access, append
+`::cloudflare_negotiates_hybrid_tls -- --ignored --exact` to the test filter
+to verify an actual TLS 1.3 hybrid handshake. A successful connection to one
+peer is not evidence of the algorithm used by other services.
+
 `bun run test:scripts` includes the Svelte controller regression tests. For the
 isolated browser workflows, start `bun run dev` and run `bun run test:ui` with an
 installed Playwright runtime. If it is outside this project's module resolution,
@@ -144,21 +151,11 @@ automatically.
 ```text
 src/                    Svelte + TypeScript UI
 src/components/         Panels and reusable UI components
-src/hooks/              Shared UI state and Tauri integration hooks
-src/hooks/navigation/   Command-window keyboard behavior
-src-tauri/src/commands/ Tauri command modules
-src-tauri/src/core/     Minecraft manifests, loaders, Java, mods, launch logic
-src-tauri/src/core/profile_content.rs  Shader and resource-pack file ownership
-src-tauri/src/core/worlds.rs            World discovery and validated ZIP import
-src-tauri/src/core/datapacks.rs         Data-pack mutation and world checkpoints
-src-tauri/src/core/servers.rs           Loss-preserving servers.dat editing
-src-tauri/src/core/modrinth_provider.rs  Modrinth API and version selection
-src-tauri/src/core/mod_installer.rs      Installed mod jar commit/remove/disable
-src-tauri/src/core/mod_repository.rs     Content-addressed artifacts and revisions
-src-tauri/src/core/mod_runtime/          Desired-state edits and recoverable publication
-src-tauri/src/core/profile_lifecycle.rs  Non-destructive retirement and restore
-src-tauri/src/core/settings_store.rs     Bounded settings reads and atomic replacement
-src-tauri/src/core/launcher_state.rs     Launcher-owned history database
+src/app/                Bootstrap and navigation
+src/features/           Screens and their feature-local state and models
+src-tauri/src/desktop/  Native desktop lifecycle
+src-tauri/src/commands/ Game, content, management, auth and group commands
+src-tauri/src/core/     See docs/source-layout.md for domain ownership
 src-tauri/src/auth/     Microsoft/Xbox/Minecraft auth and secure storage
 src-tauri/src/auth/windows_wam/  Windows OS authentication interop
 ```
@@ -186,4 +183,4 @@ For launch issues, include:
 - Relevant game log or crash excerpt
 - What you expected to happen
 
-For UX ideas, screenshots or short screen recordings are useful. The launcher is intentionally keyboard-first, so keyboard flow details matter.
+For UX ideas, screenshots or short screen recordings are useful. Describe both pointer and keyboard behavior where relevant.

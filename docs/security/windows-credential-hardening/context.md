@@ -61,7 +61,7 @@ This is a device-specific observation, not a guarantee for every installation.
 ## Threats in scope
 
 1. Malware running under the same Windows user.
-2. Native or WebView-related code injection into Hikyou Launcher.
+2. Native or WebView-related code injection into Hikyou Airplane.
 3. Reading plaintext credentials from the running process.
 4. Another same-user process opening or invoking the persisted CNG key.
 

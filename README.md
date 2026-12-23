@@ -1,8 +1,8 @@
 <div align="center">
 
-# Hikyou Launcher
+# Hikyou Airplane
 
-**A command-native Minecraft launcher for players who want the fastest path from idea to game.**
+**A Minecraft launcher for shared servers and independent single-player profiles.**
 
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
 [![Tauri](https://img.shields.io/badge/Tauri-2.x-FFC131?style=flat-square&logo=tauri)](https://tauri.app)
@@ -12,7 +12,7 @@
 
 <br />
 
-<img src="docs/assets/launcher-main.png" alt="Hikyou Launcher profile picker" width="760" />
+<img src="docs/assets/launcher-main.png" alt="Hikyou Airplane profile picker" width="760" />
 
 </div>
 
@@ -22,19 +22,18 @@
 
 Minecraft launchers are often either too heavy, too generic, or too far away from how technical players actually work.
 
-Hikyou Launcher treats launching Minecraft as a direct command surface: press a shortcut, type what you want, launch the right profile, manage mods, inspect logs, and get back to playing. The launcher is built around Minecraft-native concepts from the first pixel: profiles, loaders, modpacks, crash diagnostics, Java runtimes, accounts, and performance diagnostics.
+Hikyou Airplane opens on your server list. Join a server, host one with your group, or open My Space to manage single-player profiles.
 
 The long-term goal is a launcher that removes routine setup work without hiding power from advanced users: a small native shell, a Rust core, a focused Svelte UI, and enough structure to grow into a serious community project.
 
 ## What Works Today
 
-- **Keyboard-first profile launcher** with a compact native command window
+- **Server home** with a separate management view
 - **Independent profiles** with separate game directories, mod sets, memory, and window settings
 - **Recoverable profile removal** that retains worlds, settings and Mods, with immediate Undo
 - **Minecraft version support** through Mojang manifests
 - **Loader support** for Vanilla, Fabric, Quilt, Forge, and NeoForge
 - **Modrinth integration** for searching and installing mods
-- **Modpack install flow** from Modrinth `.mrpack` projects
 - **Smart profiles** with Latest+ and Snapshot+ as launcher-managed profiles
 - **Mod revisions** with content-addressed storage, exact versions, history, comparison, and restore
 - **Managed Mod requests** kept separate from resolved files, with bounded whole-configuration dependency resolution for Fabric
@@ -49,6 +48,11 @@ The long-term goal is a launcher that removes routine setup work without hiding 
 - **Profile content management** for shaders, resource packs, worlds, data packs, and saved servers
 - **SQLite-backed local storage** for disposable API cache data and launcher-owned state history
 - **Platform-specific credential storage** with explicitly documented protection limits
+
+## Application Identity
+
+The application ID is `io.github.hikyousmp.hikyou-airplane`.
+See [application identity](docs/runtime-boundaries.md#application-identity).
 
 ## Loader Support
 
@@ -72,33 +76,36 @@ Linux requires an up-to-date system `ca-certificates` package, including when us
 
 ## Security Model
 
-Hikyou stores account tokens outside `settings.json`. The frontend keeps account metadata, while token material is stored through the Rust backend.
+The launcher prefers TLS 1.3 with hybrid X25519MLKEM768 key exchange for
+Rust HTTPS requests, including downloaded images. This is not a guarantee of
+post-quantum key exchange with every peer or of post-quantum authentication.
+See [HTTPS trust and compatibility](docs/runtime-boundaries.md#https-trust).
+
+Account tokens stay in the Rust backend, outside `settings.json`. Session-only
+logins end when the launcher process exits, not when its window is hidden.
 
 | Platform | Storage backend                                                        |
 | -------- | ---------------------------------------------------------------------- |
-| Windows  | WAM for Microsoft sign-in; TPM-backed NCrypt or DPAPI fallback for offline Minecraft data |
-| macOS    | Secure Enclave when signing/entitlements allow; otherwise machine-ID-derived AES-256-GCM |
-| Linux    | machine-id-bound AES-256-GCM plus permission-600 files                 |
+| Windows  | WAM for Microsoft sign-in; new launcher credential writes require verified TPM protection and user-bound DPAPI, otherwise session only |
+| macOS    | Session only; no current persistent backend meets the new policy |
+| Linux    | Session only; no machine-ID-derived key is used |
 
-Machine identifiers are not secrets. The macOS/Linux AES fallbacks are not
-equivalent to an OS keystore and do not prevent credential use by same-user
-malware. See [runtime boundaries](docs/runtime-boundaries.md) and the
-[principle audit](docs/principle-audit.md) for current limits and remaining work.
+Session-only mode leaves older credentials on disk untouched and does not
+restore them. It does not erase other copies or sign you out of OS accounts.
+The Windows storage envelope is **not** a post-quantum TPM algorithm. Older
+versions cannot read the new envelope and may require signing in again.
 
 ## Architecture
 
 ```text
 src/                         Svelte + TypeScript UI
 src/components/              Launcher panels and reusable UI pieces
-src/components/library/      Profile content, world, data pack, and server UI
-src/hooks/                   UI state, keyboard flow, Tauri integration
-src/hooks/navigation/        Command-window keyboard behavior
+src/app/                     Startup and navigation
+src/features/                Feature views, models and state controllers
+src-tauri/src/desktop/       Startup gate, tray and window lifecycle
 src-tauri/src/commands/      Tauri command surface
-src-tauri/src/core/          Minecraft manifests, loaders, Java, mods, launch logic
-src-tauri/src/core/mod_*     Mod providers, installer, recommendations, modpacks, sync state
-src-tauri/src/core/crash_*   Crash parsing, rule DB, matching, messages, diagnostics
-src-tauri/src/core/{profile_content,worlds,datapacks,servers}.rs
-                             Independent local-content ownership boundaries
+src-tauri/src/core/          Minecraft, profiles, execution, storage and server logic
+src-tauri/src/core/mods/     Catalog, resolution, artifacts, revisions and runtime
 src-tauri/src/auth/          Microsoft/Xbox/Minecraft auth and secure storage
 src-tauri/src/auth/windows_wam/
                              Windows OS authentication interop and cancellation
@@ -108,7 +115,7 @@ Core choices:
 
 - **Tauri 2** instead of Electron, keeping the launcher small and native
 - **Rust** for launch orchestration, downloads, auth storage, caching, and filesystem work
-- **Svelte 5 + TypeScript** for the command-first UI
+- **Svelte 5 + TypeScript** for the desktop UI
 - **Bun** for frontend dependency management and builds
 - **SQLite** for local API response caching and launcher-owned state history
 
@@ -122,12 +129,6 @@ Local state is deliberately separated by purpose:
 - `meta/mod-objects` stores Mod bytes by content hash; `state/mod-revisions` stores configuration history and prepared generations.
 
 See [Mod objects and revisions](docs/mod-objects.md) for the update, launch, and restore boundaries.
-
-The application ID is `io.github.hikyousmp.hikyou-launcher`. Existing launcher
-data remains under the separate `hikyou-launcher` data directory. App ID, Microsoft
-OAuth client ID and persisted cryptographic key names are different identities;
-renaming the app does not rotate credentials. See
-[application identity](docs/runtime-boundaries.md#application-identity) for compatibility details.
 
 ## Build From Source
 
@@ -161,7 +162,7 @@ bun run tauri dev
 
 ## Project Status
 
-Hikyou Launcher is in active development and should currently be treated as a
+Hikyou Airplane is in active development and should currently be treated as a
 **pre-release Beta**. The core launcher path is real, but compatibility testing,
 especially across older loaders and platforms, is still expanding. Back up
 important profiles before trying a pre-release build.
@@ -206,7 +207,7 @@ Deferred work:
 
 ## Development Process
 
-Hikyou Launcher is developed with extensive use of AI coding agents.
+Hikyou Airplane is developed with extensive use of AI coding agents.
 
 ## Support The Project
 

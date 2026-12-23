@@ -146,8 +146,9 @@ or gameplay compatibility, and never causes automatic rollback.
 
 Mod files are limited to 512 MiB per artifact. Larger existing mods are rejected,
 not silently omitted. This is an explicit resource/compatibility boundary.
-New update discovery is scheduled every 30 minutes with a 5-minute retry backoff;
-provider-response caches keep their own expiry. A first preparation/import can
+Unchanged configurations check for updates daily. The five-minute local attempt
+guard does not override the shared provider cache or force a startup refresh.
+Changed inputs can trigger immediate reconciliation. A first preparation/import can
 still take time. Warm Latest+ and Fabric launches do not resolve dependencies or
 rehash Mod contents; other loaders retain a working-folder use lease.
 
